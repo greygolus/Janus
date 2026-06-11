@@ -317,7 +317,9 @@ function setRunning(on) {
   running = on;
   const btn = $('#btn-run');
   btn.disabled = on;
-  btn.textContent = on ? '⏳ Running…' : '▶ Run scenario';
+  btn.textContent = on
+    ? (mode === 'replay' ? '⏳ Replaying…' : '⏳ Running…')
+    : (mode === 'replay' ? '▶ Replay recorded run' : '▶ Run scenario');
 }
 
 function onNewEvent(evt) {
