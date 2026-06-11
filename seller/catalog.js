@@ -289,7 +289,18 @@ export function matchProducts({ brief = '', filters = {} }) {
 }
 
 // Public product shape (what goes over the wire — internal fields stripped).
+// estimated_daily_impressions lets buyers plan budgets against real capacity
+// (geo-targeted buys only reach a slice of the run-of-network audience).
 export function toWireProduct(product, relevance) {
   const { tags, min_spend, daily_avail_impressions, channel, ...wire } = product;
-  return { ...wire, channels: [channel], min_spend, brief_relevance: relevance };
+  return {
+    ...wire,
+    channels: [channel],
+    min_spend,
+    estimated_daily_impressions: {
+      run_of_network: daily_avail_impressions,
+      geo_targeted: Math.round(daily_avail_impressions * 0.2),
+    },
+    brief_relevance: relevance,
+  };
 }

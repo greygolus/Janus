@@ -5,13 +5,18 @@
 //
 //   1. brief        ingest the campaign brief, derive a media plan
 //   2. discovery    MCP handshake, then AdCP get_products with the brief
-//   3. evaluation   score every product against the plan, allocate budget
-//   4. order        create_media_buy (insertion order with 2 packages)
-//   5. approval     handle async `submitted` → poll tasks/get + await webhook
+//   3. evaluation   score products, then solve an allocation that respects
+//                   minimum spends AND real inventory capacity (adapting:
+//                   single-channel buys, geo → national widening, honest
+//                   reporting of budget the seller cannot absorb)
+//   4. order        create_media_buy (insertion order, 1..n packages)
+//   5. approval     async `submitted` → tasks/get poll + webhook (guaranteed
+//                   inventory only; auction-only buys confirm synchronously)
 //   6. creatives    list_creative_formats → sync_creatives → recover from a
 //                   policy rejection by re-syncing a compliant alternative
 //   7. delivery     poll get_media_buy_delivery on a cadence, track pacing
-//   8. optimization detect underdelivery → update_media_buy (bid + pacing)
+//   8. optimization underdelivery → update_media_buy; bids sized from the
+//                   seller's price guidance, escalating if needed (max 3)
 //   9. wrapup       final report, KPI scorecard
 //
 // Every decision is emitted to the hub as an event so the dashboard can show
@@ -31,6 +36,9 @@ export const DEFAULT_INPUT = {
 };
 
 const AUTH_HEADERS = { 'x-adcp-auth': `Bearer ${BUYER_AUTH_TOKEN}` };
+const LIBRARY_FORMATS = new Set(CREATIVE_LIBRARY.map((c) => c.format_id));
+const FLIGHT = SIM.flightDays;
+const money = (n) => '$' + Number(n).toLocaleString(undefined, { maximumFractionDigits: 0 });
 
 export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   const t = (phase, title, note, data) =>
@@ -63,28 +71,34 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
     return envelope;
   }
 
+  async function failScenario(reason) {
+    await t('wrapup', 'Cannot proceed', reason);
+    await bus.emit({ lane: 'wire', phase: 'wrapup', kind: 'system', title: 'scenario.error', note: reason, data: { error: reason } });
+  }
+
   // ── 1 · BRIEF ────────────────────────────────────────────────────────────
   await phase('brief', 'Phase 1 · Campaign brief', 'The advertiser hands the buyer agent a goal, a budget, and constraints.');
-  const budget = input.budget;
+  const budget = Math.max(0, Number(input.budget) || 0);
   await panel('brief', 'brief', {
     advertiser: ADVERTISER.name, product: ADVERTISER.product, budget, currency: 'USD',
-    flight_days: SIM.flightDays, brief: input.brief, po_number: input.po_number,
-  }, 'Brief received', `${ADVERTISER.name} briefs the agent: $${budget.toLocaleString()} over ${SIM.flightDays} days.`);
+    flight_days: FLIGHT, brief: input.brief, po_number: input.po_number,
+  }, 'Brief received', `${ADVERTISER.name} briefs the agent: ${money(budget)} over ${FLIGHT} days.`);
 
   const wantsCtv = /ctv|streaming|connected.?tv|video/i.test(input.brief);
   const wantsDisplay = /display|banner|news.?site/i.test(input.brief);
   const channels = [wantsCtv && 'ctv', wantsDisplay && 'display'].filter(Boolean);
+  if (!channels.length) channels.push('display');
+  const desiredSplit = { ctv: channels.includes('ctv') ? (channels.includes('display') ? 0.6 : 1) : 0, display: channels.includes('display') ? (channels.includes('ctv') ? 0.4 : 1) : 0 };
   const plan = {
     channels,
-    split: { ctv: wantsDisplay ? 0.6 : 1.0, display: wantsDisplay ? 0.4 : 0 },
-    budgets: { ctv: Math.round(budget * (wantsDisplay ? 0.6 : 1)), display: Math.round(budget * (wantsDisplay ? 0.4 : 0)) },
+    budgets: { ctv: Math.round(budget * desiredSplit.ctv), display: Math.round(budget * desiredSplit.display) },
     target_cpm: { ctv: 35, display: 12 },
-    goal_impressions: Math.round((budget / 16) * 1000 / 10000) * 10000, // blended ~$16 eCPM target
+    goal_impressions: Math.round(((budget / 16) * 1000) / 10000) * 10000, // preliminary, assumes 60/40 mix
     geo: ['Chicago (DMA 602)', 'New York (DMA 501)'],
     kpi: 'Awareness — maximize quality reach; CTV completion rate ≥ 90%',
   };
   await t('brief', 'Media plan derived',
-    `Planner reads the brief: lead channel CTV (${Math.round(plan.split.ctv * 100)}% = $${plan.budgets.ctv.toLocaleString()}), support display (${Math.round(plan.split.display * 100)}% = $${plan.budgets.display.toLocaleString()}). Goal ≥ ${plan.goal_impressions.toLocaleString()} impressions at ≤ $16 blended eCPM, geo-focused on Chicago + NYC.`);
+    `Planner reads the brief: channels [${channels.join(' + ')}], desired split ${channels.map((c) => `${c} ${Math.round(desiredSplit[c] * 100)}% (${money(plan.budgets[c])})`).join(' · ')}. Preliminary goal ≥ ${plan.goal_impressions.toLocaleString()} impressions, geo focus Chicago + NYC. Final allocation depends on what inventory discovery returns.`);
   await panel('brief', 'plan', plan, 'Media plan ready');
   if (aborted()) return;
 
@@ -105,11 +119,14 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   }, { phaseKey: 'discovery', note: 'The brief travels as natural language — the SELLER interprets it against its own inventory. No taxonomy mapping needed.' });
   const products = discovery.products || [];
   await t('discovery', `${products.length} products returned`,
-    `Seller matched the brief to ${products.length} products and explained why each is relevant (brief_relevance). ${discovery.filter_diagnostics?.length || 0} products were excluded by my filters (e.g. audio).`);
+    `Seller matched the brief to ${products.length} products and explained why each is relevant (brief_relevance). ${discovery.filter_diagnostics?.length || 0} products were excluded by my filters (channel or budget minimums).`);
+  if (!products.length) {
+    return failScenario(`The seller has no products this brief + budget can open (${money(budget)} is below every matching product's minimum spend). Raise the budget or broaden the brief.`);
+  }
   if (aborted()) return;
 
-  // ── 3 · EVALUATION ───────────────────────────────────────────────────────
-  await phase('evaluation', 'Phase 3 · Evaluation', 'Buyer scores each product against the plan and allocates budget.');
+  // ── 3 · EVALUATION & ALLOCATION ──────────────────────────────────────────
+  await phase('evaluation', 'Phase 3 · Evaluation', 'Buyer scores each product, then solves a capacity-aware allocation.');
   const rows = products.map((p) => {
     const ch = p.channels[0];
     const pricing = p.pricing_options[0];
@@ -117,42 +134,160 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
     const reasons = [];
     if (plan.channels.includes(ch)) { score += 30; reasons.push('in-plan channel'); }
     else { reasons.push(`channel '${ch}' not in plan`); }
-    if (ch === 'ctv') {
-      if (p.delivery_type === 'guaranteed') { score += 20; reasons.push('guaranteed — locks primary reach'); }
-      else { score += 6; reasons.push('non-guaranteed weak for primary reach'); }
-    } else if (ch === 'display') {
-      if (p.delivery_type === 'non_guaranteed') { score += 15; reasons.push('auction fits efficiency role'); }
-      else { score += 6; reasons.push('guaranteed display is premium-priced for a support channel'); }
-    }
-    const target = plan.target_cpm[ch] ?? 0;
-    if (pricing.is_fixed_price) {
-      if (pricing.price <= target) { score += 22; reasons.push(`fixed $${pricing.price} ≤ $${target} target`); }
-      else { reasons.push(`fixed $${pricing.price} > $${target} target`); }
+    if (!p.format_ids.some((f) => LIBRARY_FORMATS.has(f))) {
+      score = 0; reasons.push('no matching creative asset in library');
     } else {
-      if (pricing.floor_price <= target) { score += 20; reasons.push(`floor $${pricing.floor_price} ≤ target`); }
-      if (pricing.price_guidance?.p50 <= target) { score += 5; reasons.push(`p50 $${pricing.price_guidance.p50} ≤ target`); }
+      if (ch === 'ctv') {
+        if (p.delivery_type === 'guaranteed') { score += 20; reasons.push('guaranteed — locks primary reach'); }
+        else { score += 6; reasons.push('non-guaranteed weaker for primary reach'); }
+      } else if (ch === 'display') {
+        if (p.delivery_type === 'non_guaranteed') { score += 15; reasons.push('auction fits efficiency role'); }
+        else { score += 6; reasons.push('guaranteed display is premium-priced for a support channel'); }
+      }
+      const target = plan.target_cpm[ch] ?? 0;
+      if (pricing.is_fixed_price) {
+        if (pricing.price <= target) { score += 22; reasons.push(`fixed $${pricing.price} ≤ $${target} target`); }
+        else { reasons.push(`fixed $${pricing.price} > $${target} target`); }
+      } else {
+        if (pricing.floor_price <= target) { score += 20; reasons.push(`floor $${pricing.floor_price} ≤ target`); }
+        if (pricing.price_guidance?.p50 <= target) { score += 5; reasons.push(`p50 $${pricing.price_guidance.p50} ≤ target`); }
+      }
+      if (p.targeting_capabilities?.includes('geo_metros')) { score += 10; reasons.push('metro geo targeting'); }
+      if (p.signal_targeting_allowed) { score += 5; reasons.push('signals allowed'); }
+      if (p.min_spend > budget) { score = Math.min(score, 10); reasons.push(`min spend ${money(p.min_spend)} exceeds total budget`); }
     }
-    if (p.targeting_capabilities?.includes('geo_metros')) { score += 10; reasons.push('metro geo targeting'); }
-    if (p.signal_targeting_allowed) { score += 5; reasons.push('signals allowed'); }
-    if (p.min_spend > (ch === 'ctv' ? plan.budgets.ctv : plan.budgets.display)) {
-      score = Math.min(score, 40); reasons.push(`min spend $${p.min_spend.toLocaleString()} exceeds channel allocation`);
-    }
-    return { product_id: p.product_id, name: p.name, channel: ch, delivery_type: p.delivery_type, score, reasons, pricing };
+    return { product: p, product_id: p.product_id, name: p.name, channel: ch, delivery_type: p.delivery_type, score, reasons, pricing };
   }).sort((a, b) => b.score - a.score);
 
-  const pickCtv = rows.find((r) => r.channel === 'ctv' && r.score === Math.max(...rows.filter((x) => x.channel === 'ctv').map((x) => x.score)));
-  const pickDisplay = rows.find((r) => r.channel === 'display' && r.score === Math.max(...rows.filter((x) => x.channel === 'display').map((x) => x.score)));
-  for (const r of rows) r.verdict = r === pickCtv || r === pickDisplay ? 'SELECTED' : 'passed';
+  // Buyer-side capacity estimate (plan to ~72% of theoretical auction max so
+  // the seller's avails check always clears).
+  const capacityFor = (p, targeting) => {
+    const pricing = p.pricing_options[0];
+    if (p.delivery_type === 'guaranteed') {
+      return Math.round((((p.estimated_daily_impressions.run_of_network * FLIGHT * 0.85 * pricing.price) / 1000) * 0.95));
+    }
+    const est = targeting === 'geo' ? p.estimated_daily_impressions.geo_targeted : p.estimated_daily_impressions.run_of_network;
+    return Math.round((est * 0.72 * pricing.price_guidance.p75 * FLIGHT) / 1000);
+  };
 
-  const displayBid = 7.0; // deliberately below p50 — opening position, will adjust on data
-  await panel('evaluation', 'eval', { rows: rows.map(({ pricing, ...r }) => r) }, 'Products scored',
-    'Each product is scored on channel fit, delivery type vs role, price vs target, and targeting capability.');
-  await t('evaluation', 'Selection & pricing strategy',
-    `Selected '${pickCtv.name}' (guaranteed, $${pickCtv.pricing.price} CPM fixed → $${plan.budgets.ctv.toLocaleString()} locks ${Math.round((plan.budgets.ctv / pickCtv.pricing.price) * 1000).toLocaleString()} impressions) and '${pickDisplay.name}' (auction, floor $${pickDisplay.pricing.floor_price}, p50 $${pickDisplay.pricing.price_guidance.p50}). Opening display bid $${displayBid.toFixed(2)} — below p50 to test cheap reach; I'll raise it if pacing falls behind.`);
+  const pickFor = (ch) =>
+    rows.filter((r) => r.channel === ch && r.score > 10 && r.product.min_spend <= budget).sort((a, b) => b.score - a.score)[0] || null;
+
+  const selections = [];
+  if (plan.channels.includes('ctv')) {
+    const pick = pickFor('ctv');
+    if (pick) selections.push({ key: 'ctv', role: 'CTV primary', ...pick, budget: 0 });
+  }
+  if (plan.channels.includes('display')) {
+    const pick = pickFor('display');
+    if (pick) selections.push({ key: 'display', role: 'Display support', ...pick, budget: 0 });
+  }
+  for (const r of rows) r.verdict = selections.some((s) => s.product_id === r.product_id) ? 'SELECTED' : 'passed';
+  await panel('evaluation', 'eval', { rows: rows.map(({ product, pricing, ...r }) => r) }, 'Products scored',
+    'Each product is scored on channel fit, creative coverage, delivery type vs role, price vs target, and targeting capability.');
+
+  if (!selections.length) {
+    return failScenario(`No product passed evaluation at ${money(budget)} (minimum spends or missing creative assets rule everything out).`);
+  }
+
+  // Allocation solver: desired split → respect min spends → cap to capacity →
+  // widen display targeting if needed → redistribute leftovers → report the rest.
+  const adaptations = [];
+  for (const sel of selections) sel.budget = selections.length === 1 ? budget : Math.round(budget * desiredSplit[sel.key]);
+
+  // Minimum-spend repair: raise a below-minimum allocation if the other
+  // package can give the budget up, otherwise drop the selection.
+  for (const sel of [...selections]) {
+    const ms = sel.product.min_spend;
+    if (sel.budget >= ms) continue;
+    const other = selections.find((s) => s !== sel);
+    if (budget >= ms && (!other || budget - ms >= other.product.min_spend)) {
+      adaptations.push(`${sel.key}: raised to its ${money(ms)} minimum (split adjusted)`);
+      sel.budget = ms;
+      if (other) other.budget = budget - ms;
+    } else {
+      adaptations.push(`${sel.key}: dropped — ${money(sel.budget)} allocation can't meet the ${money(ms)} minimum`);
+      selections.splice(selections.indexOf(sel), 1);
+      const survivor = selections[0];
+      if (survivor) survivor.budget = budget;
+    }
+  }
+  if (!selections.length) {
+    return failScenario(`After minimum-spend checks nothing is buyable at ${money(budget)}.`);
+  }
+
+  // Capacity caps (+ geo→national widening for auction lines).
+  for (const sel of selections) {
+    if (sel.delivery_type === 'guaranteed') {
+      sel.capacity = capacityFor(sel.product, 'geo');
+      if (sel.budget > sel.capacity) {
+        adaptations.push(`${sel.key}: capped at ${money(sel.capacity)} — that's all the guaranteed avails this flight`);
+        sel.budget = sel.capacity;
+      }
+    } else {
+      const capGeo = capacityFor(sel.product, 'geo');
+      const capNat = capacityFor(sel.product, 'national');
+      sel.targeting = sel.budget <= capGeo ? 'geo' : 'national';
+      sel.capacity = sel.targeting === 'geo' ? capGeo : capNat;
+      if (sel.targeting === 'national') {
+        adaptations.push(`${sel.key}: widened targeting metro → national — ${money(sel.budget)} exceeds the ~${money(capGeo)} Chicago+NYC auction capacity`);
+      }
+      if (sel.budget > sel.capacity) {
+        adaptations.push(`${sel.key}: capped at ${money(sel.capacity)} — national auction capacity for the flight`);
+        sel.budget = sel.capacity;
+      }
+    }
+  }
+
+  // Redistribute anything the caps freed up, then report the remainder honestly.
+  let unplaced = budget - selections.reduce((s, x) => s + x.budget, 0);
+  for (const sel of selections) {
+    if (unplaced <= 0) break;
+    const headroom = sel.capacity - sel.budget;
+    const add = Math.min(unplaced, headroom);
+    if (add > 100) {
+      sel.budget += add;
+      unplaced -= add;
+      adaptations.push(`${sel.key}: absorbed ${money(add)} of freed budget (headroom available)`);
+    }
+  }
+  unplaced = Math.max(0, Math.round(unplaced));
+
+  // Bid strategy per auction line: open low to test cheap reach when there is
+  // slack; open at p75 when the budget needs aggressive clearing from day 1.
+  for (const sel of selections) {
+    if (sel.delivery_type === 'guaranteed') continue;
+    const g = sel.pricing.price_guidance;
+    sel.bid = sel.budget <= sel.capacity * 0.35 ? round2(g.p25 - 0.2) : g.p75;
+    sel.bidStrategy = sel.bid < g.p50
+      ? `opening at $${sel.bid.toFixed(2)} (below p50 $${g.p50.toFixed(2)}) to test cheap reach — will raise on pacing data`
+      : `opening at p75 $${sel.bid.toFixed(2)} — ${money(sel.budget)} needs aggressive clearing from day 1`;
+  }
+
+  // Revised reach forecast from the actual allocation.
+  const forecast = selections.reduce((sum, sel) => {
+    const cpm = sel.delivery_type === 'guaranteed' ? sel.pricing.price : sel.pricing.price_guidance.p50;
+    return sum + (sel.budget / cpm) * 1000;
+  }, 0);
+  plan.goal_impressions = Math.round((forecast * 0.95) / 10000) * 10000;
+  plan.budgets = { ctv: selections.find((s) => s.key === 'ctv')?.budget || 0, display: selections.find((s) => s.key === 'display')?.budget || 0 };
+  plan.display_targeting = selections.find((s) => s.key === 'display')?.targeting || null;
+  plan.unplaced = unplaced;
+  await panel('evaluation', 'plan', plan, 'Plan revised from real inventory');
+
+  await t('evaluation', 'Selection & allocation',
+    selections.map((sel) =>
+      sel.delivery_type === 'guaranteed'
+        ? `'${sel.name}': ${money(sel.budget)} guaranteed at $${sel.pricing.price} CPM → locks ${Math.round((sel.budget / sel.pricing.price) * 1000).toLocaleString()} impressions`
+        : `'${sel.name}': ${money(sel.budget)} auction (${sel.targeting} targeting), ${sel.bidStrategy}`,
+    ).join(' | ')
+    + (adaptations.length ? ` — Adaptations: ${adaptations.join('; ')}.` : '')
+    + (unplaced > 0 ? ` ${money(unplaced)} cannot be absorbed by this seller's flight capacity — flagging as unplaced (in production I'd take it to additional sellers or extend the flight).` : '')
+    + ` Revised reach goal: ${plan.goal_impressions.toLocaleString()} impressions.`);
   if (aborted()) return;
 
   // ── 4 · ORDER ────────────────────────────────────────────────────────────
-  await phase('order', 'Phase 4 · Insertion order', 'Buyer submits create_media_buy with two packages.');
+  await phase('order', 'Phase 4 · Insertion order', `Buyer submits create_media_buy with ${selections.length} package${selections.length === 1 ? '' : 's'}.`);
   const geoOverlay = {
     geo_metros: [
       { system: 'nielsen_dma', code: '602', name: 'Chicago' },
@@ -160,19 +295,30 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
     ],
     frequency_cap: { suppress: { interval: 30, unit: 'minutes' } },
   };
-  const endTime = new Date(Date.now() + SIM.flightDays * 24 * 3600 * 1000).toISOString();
+  const nationalOverlay = { geo_countries: ['US'], frequency_cap: { suppress: { interval: 30, unit: 'minutes' } } };
+  const endTime = new Date(Date.now() + FLIGHT * 24 * 3600 * 1000).toISOString();
   const orderRes = await wire('create_media_buy', {
     brand: { name: ADVERTISER.name, domain: ADVERTISER.domain },
     po_number: input.po_number,
     start_time: 'asap',
     end_time: endTime,
-    packages: [
-      { product_id: pickCtv.product_id, pricing_option_id: pickCtv.pricing.pricing_option_id, format_ids: ['video_30s_hosted'], budget: plan.budgets.ctv, pacing: 'even', targeting_overlay: geoOverlay, context: { line_item: 'ctv_primary' } },
-      { product_id: pickDisplay.product_id, pricing_option_id: pickDisplay.pricing.pricing_option_id, format_ids: ['display_300x250', 'display_728x90'], budget: plan.budgets.display, bid_price: displayBid, pacing: 'even', targeting_overlay: geoOverlay, context: { line_item: 'display_support' } },
-    ],
+    packages: selections.map((sel) => ({
+      product_id: sel.product_id,
+      pricing_option_id: sel.pricing.pricing_option_id,
+      format_ids: sel.product.format_ids.filter((f) => LIBRARY_FORMATS.has(f)),
+      budget: sel.budget,
+      ...(sel.delivery_type === 'guaranteed' ? {} : { bid_price: sel.bid }),
+      pacing: 'even',
+      targeting_overlay: sel.targeting === 'national' ? nationalOverlay : geoOverlay,
+      context: { line_item: sel.key },
+    })),
     webhook_url: URLS.buyerWebhook,
     context: { campaign_ref: 'voltaic-ecoride-launch-2026' },
-  }, { phaseKey: 'order', note: 'The insertion order: products, budgets, flight, geo overlay, and a webhook for async completion.' });
+  }, { phaseKey: 'order', note: 'The insertion order: products, budgets, flight, targeting overlays, and a webhook for async completion.' });
+
+  if (orderRes.status === 'failed') {
+    return failScenario(`create_media_buy was rejected: ${(orderRes.errors || []).map((e) => `${e.code}: ${e.message}`).join('; ') || orderRes.message}`);
+  }
 
   // ── 5 · APPROVAL (async task handling) ──────────────────────────────────
   let buyResult;
@@ -195,6 +341,7 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
         const polled = await wire('tasks/get', { task_id: orderRes.task_id }, { phaseKey: 'approval', note: 'Polling task status.', method: 'tasks/get', compact: true });
         if (polled.status === 'completed') notification = { result: polled };
       }
+      if (!notification) return failScenario('Insertion order approval never completed (webhook and polling both timed out).');
     } else {
       await t('approval', 'Webhook received & verified',
         'Seller pushed task_status_changed to my /webhooks/adcp endpoint with a valid signature — the insertion order is approved. This is how AdCP handles human-in-the-loop steps without blocking the agent.');
@@ -202,36 +349,43 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
     buyResult = notification.result;
   } else {
     buyResult = orderRes;
+    await t('order', 'Confirmed synchronously',
+      'Every package is non-guaranteed (auction), so no insertion-order approval was needed — the seller confirmed the buy in the same call. Compare this with the async `submitted` path guaranteed inventory takes.');
   }
 
   const mediaBuyId = buyResult.media_buy_id;
   let revision = buyResult.revision ?? 1;
-  const pkgCtv = buyResult.packages.find((p) => p.product_id === pickCtv.product_id);
-  const pkgDisplay = buyResult.packages.find((p) => p.product_id === pickDisplay.product_id);
-  await panel('approval', 'buy', {
+  for (const sel of selections) sel.pkg = buyResult.packages.find((p) => p.product_id === sel.product_id);
+  const buyPhase = orderRes.status === 'submitted' ? 'approval' : 'order';
+  await panel(buyPhase, 'buy', {
     status: buyResult.media_buy_status, media_buy_id: mediaBuyId, po_number: input.po_number,
     creative_deadline: buyResult.creative_deadline, revision,
-    packages: buyResult.packages.map((p) => ({ ...p, role: p.product_id === pickCtv.product_id ? 'CTV primary' : 'Display support' })),
-  }, `Media buy ${mediaBuyId} confirmed`, `Status: ${buyResult.media_buy_status}. ${pkgCtv?.committed_impressions ? `Seller committed ${pkgCtv.committed_impressions.toLocaleString()} guaranteed CTV impressions.` : ''}`);
+    packages: buyResult.packages.map((p) => ({ ...p, role: selections.find((s) => s.product_id === p.product_id)?.role || p.product_id })),
+  }, `Media buy ${mediaBuyId} confirmed`, `Status: ${buyResult.media_buy_status}.${buyResult.packages.some((p) => p.committed_impressions) ? ` Seller committed ${buyResult.packages.filter((p) => p.committed_impressions).map((p) => p.committed_impressions.toLocaleString()).join(' + ')} guaranteed impressions.` : ''}`);
   if (aborted()) return;
 
   // ── 6 · CREATIVES ────────────────────────────────────────────────────────
-  await phase('creatives', 'Phase 6 · Creatives', 'Formats are fetched, assets synced, one gets rejected, the agent recovers.');
+  await phase('creatives', 'Phase 6 · Creatives', 'Formats are fetched, assets synced, policy review runs.');
   const formatsRes = await wire('list_creative_formats', {}, { phaseKey: 'creatives', note: 'What specs must my assets meet? (dimensions, duration, file types, click rules)' });
-  const neededFormats = ['video_30s_hosted', 'display_300x250', 'display_728x90'];
+  const neededFormats = [...new Set(selections.flatMap((sel) => sel.pkg.format_ids))];
   const available = (formatsRes.formats || []).map((f) => f.format_id);
   await t('creatives', 'Library coverage check', `Campaign needs ${neededFormats.join(', ')} — all present in seller spec list (${available.length} formats offered). Library has matching assets for every slot.`);
 
-  const firstWave = ['cr_ecoride_ctv_30', 'cr_ecoride_300x250_claims', 'cr_ecoride_728x90'];
-  await panel('creatives', 'creatives', {
-    library: CREATIVE_LIBRARY.map((c) => ({ creative_id: c.creative_id, name: c.name, format_id: c.format_id, status: firstWave.includes(c.creative_id) ? 'syncing' : 'in_library' })),
-  }, 'Syncing 3 creatives');
-
+  // First wave: one creative per needed format, deliberately including the
+  // claims banner (if display is in play) so the policy-rejection recovery shows.
+  const waveOrder = ['cr_ecoride_ctv_30', 'cr_ecoride_300x250_claims', 'cr_ecoride_728x90'];
+  const firstWave = waveOrder.filter((cid) => neededFormats.includes(findCreative(cid).format_id));
+  const pkgForFormat = (formatId) => selections.find((sel) => sel.pkg.format_ids.includes(formatId))?.pkg;
   const assignmentFor = (creativeId) => ({
     creative_id: creativeId,
     media_buy_id: mediaBuyId,
-    package_id: findCreative(creativeId).format_id.startsWith('video') ? pkgCtv.package_id : pkgDisplay.package_id,
+    package_id: pkgForFormat(findCreative(creativeId).format_id).package_id,
   });
+
+  await panel('creatives', 'creatives', {
+    library: CREATIVE_LIBRARY.map((c) => ({ creative_id: c.creative_id, name: c.name, format_id: c.format_id, status: firstWave.includes(c.creative_id) ? 'syncing' : 'in_library' })),
+  }, `Syncing ${firstWave.length} creatives`);
+
   const sync1 = await wire('sync_creatives', {
     creatives: firstWave.map(findCreative),
     assignments: firstWave.map(assignmentFor),
@@ -239,93 +393,117 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
 
   const statuses = Object.fromEntries((sync1.creatives || []).map((c) => [c.creative_id, c]));
   const rejected = (sync1.creatives || []).filter((c) => c.status === 'rejected');
+  let buyActive = sync1.media_buy_status === 'active';
   await panel('creatives', 'creatives', {
     library: CREATIVE_LIBRARY.map((c) => ({ creative_id: c.creative_id, name: c.name, format_id: c.format_id, status: statuses[c.creative_id]?.status || 'in_library', rejection: statuses[c.creative_id]?.rejection || null })),
   }, `Review: ${(sync1.creatives || []).filter((c) => c.status === 'approved').length} approved, ${rejected.length} rejected`);
 
-  if (rejected.length) {
-    for (const rej of rejected) {
-      const alt = findAlternative(rej.creative_id);
-      await t('creatives', `Recovering from rejection: ${rej.creative_id}`,
-        `Seller rejected it (${rej.rejection.code}: "${rej.rejection.message}"). Suggestion: "${rej.rejection.suggestion}" → swapping in compliant alternative '${alt.name}' from the library and re-syncing. No human needed.`);
-      const sync2 = await wire('sync_creatives', {
-        creatives: [alt],
-        assignments: [assignmentFor(alt.creative_id)],
-      }, { phaseKey: 'creatives', note: 'Second sync: only the replacement creative — sync_creatives is an upsert.' });
-      const altStatus = sync2.creatives?.[0];
-      await panel('creatives', 'creatives', {
-        library: CREATIVE_LIBRARY.map((c) => ({
-          creative_id: c.creative_id, name: c.name, format_id: c.format_id,
-          status: c.creative_id === alt.creative_id ? altStatus?.status : statuses[c.creative_id]?.status || 'in_library',
-          rejection: statuses[c.creative_id]?.rejection || null,
-        })),
-      }, `Replacement '${alt.creative_id}' ${altStatus?.status}`,
-        sync2.media_buy_status === 'active' ? 'Every package now has an approved creative — the media buy went ACTIVE.' : '');
-      if (sync2.media_buy_status === 'active') {
-        await panel('creatives', 'buy', { status: 'active', media_buy_id: mediaBuyId, po_number: input.po_number, revision, packages: buyResult.packages }, 'Media buy ACTIVE', 'Flight begins — the simulated clock now ticks one flight day per second.');
-      }
+  for (const rej of rejected) {
+    const alt = findAlternative(rej.creative_id);
+    if (!alt) {
+      await t('creatives', `No replacement for ${rej.creative_id}`, `Seller rejected it (${rej.rejection.code}) and the library has no compliant alternative in that format — continuing with the approved creatives.`);
+      continue;
     }
+    await t('creatives', `Recovering from rejection: ${rej.creative_id}`,
+      `Seller rejected it (${rej.rejection.code}: "${rej.rejection.message}"). Suggestion: "${rej.rejection.suggestion}" → swapping in compliant alternative '${alt.name}' from the library and re-syncing. No human needed.`);
+    const sync2 = await wire('sync_creatives', {
+      creatives: [alt],
+      assignments: [assignmentFor(alt.creative_id)],
+    }, { phaseKey: 'creatives', note: 'Second sync: only the replacement creative — sync_creatives is an upsert.' });
+    const altStatus = sync2.creatives?.[0];
+    statuses[alt.creative_id] = altStatus;
+    buyActive = buyActive || sync2.media_buy_status === 'active';
+    await panel('creatives', 'creatives', {
+      library: CREATIVE_LIBRARY.map((c) => ({
+        creative_id: c.creative_id, name: c.name, format_id: c.format_id,
+        status: statuses[c.creative_id]?.status || 'in_library',
+        rejection: statuses[c.creative_id]?.rejection || null,
+      })),
+    }, `Replacement '${alt.creative_id}' ${altStatus?.status}`);
+  }
+  if (buyActive) {
+    await panel('creatives', 'buy', { status: 'active', media_buy_id: mediaBuyId, po_number: input.po_number, revision, packages: buyResult.packages.map((p) => ({ ...p, role: selections.find((s) => s.product_id === p.product_id)?.role || p.product_id })) }, 'Media buy ACTIVE', 'Every package has an approved creative — flight begins. The simulated clock ticks one flight day per second.');
   }
   if (aborted()) return;
 
-  // ── 7 · DELIVERY MONITORING ─────────────────────────────────────────────
+  // ── 7 · DELIVERY MONITORING (+ 8 · OPTIMIZATION) ─────────────────────────
   await phase('delivery', 'Phase 7 · Delivery', 'Buyer polls get_media_buy_delivery and watches pacing per package.');
-  let optimized = false;
+  let interventions = 0;
+  let lastInterventionPoll = -99;
+  let optimizationPhaseEmitted = false;
   let firstReportNoted = false;
   let final = null;
 
-  for (let poll = 0; poll < 60; poll++) {
+  for (let poll = 0; poll < 80; poll++) {
     await sleep(2 * SIM.tickMs);
     if (aborted()) return;
     const rep = await wire('get_media_buy_delivery', { media_buy_ids: [mediaBuyId] },
-      { phaseKey: optimized ? 'optimization' : 'delivery', note: 'Routine delivery poll (every ~2 flight days here; hourly/daily in production).', compact: true });
+      { phaseKey: optimizationPhaseEmitted ? 'optimization' : 'delivery', note: 'Routine delivery poll (every ~2 flight days here; hourly/daily in production).', compact: true });
     const d = rep.media_buy_deliveries?.[0];
     if (!d) continue;
 
-    const ctvPkg = d.by_package.find((p) => p.package_id === pkgCtv.package_id);
-    const dispPkg = d.by_package.find((p) => p.package_id === pkgDisplay.package_id);
+    const repFor = (sel) => d.by_package.find((p) => p.package_id === sel.pkg.package_id);
     await panel('delivery', 'monitor', {
       sim_day: d.days_elapsed, flight_days: d.flight_days, totals: d.totals, status: d.status,
-      packages: [
-        { role: 'CTV primary', ...ctvPkg },
-        { role: 'Display support', ...dispPkg },
-      ],
+      packages: selections.map((sel) => ({ role: sel.role, ...repFor(sel) })).filter((p) => p.package_id),
       daily: d.daily_breakdown,
     }, `Day ${d.days_elapsed}/${d.flight_days}: ${d.totals.impressions.toLocaleString()} imps, $${d.totals.spend.toLocaleString()}`);
 
-    if (!firstReportNoted && dispPkg) {
+    if (!firstReportNoted && d.days_elapsed >= 1) {
       firstReportNoted = true;
       await t('delivery', 'First delivery read',
-        `CTV pacing ${ctvPkg.pacing_index.toFixed(2)} — guaranteed line is on track. Display pacing ${dispPkg.pacing_index.toFixed(2)} — my $7.00 bid is winning too few auctions. Early-flight noise is normal; monitoring one more cycle before intervening.`);
+        selections.map((sel) => {
+          const r = repFor(sel);
+          return `${sel.role}: pacing ${r.pacing_index.toFixed(2)}${sel.delivery_type !== 'guaranteed' && r.pacing_index < 0.7 ? ` (bid $${sel.bid.toFixed(2)} winning too few auctions — early-flight noise is normal, monitoring before intervening)` : ''}`;
+        }).join(' · '));
     }
 
-    if (!optimized && dispPkg && d.days_elapsed >= 5 && dispPkg.pacing_index < 0.75 && d.status === 'active') {
-      // ── 8 · OPTIMIZATION ──────────────────────────────────────────────
-      await phase('optimization', 'Phase 8 · Optimization', 'Underdelivery detected — buyer adjusts bid and pacing mid-flight.');
-      const newBid = 9.5;
-      await t('optimization', 'Intervention decision',
-        `Day ${d.days_elapsed}: display has spent $${dispPkg.spend.toLocaleString()} of $${dispPkg.budget.toLocaleString()} (pacing ${dispPkg.pacing_index.toFixed(2)} — far behind). Diagnosis: bid $7.00 sits under the $8.50 p50, so win rate is low. Action: raise bid to $${newBid.toFixed(2)} (above p50, under p75 $10.20) and switch pacing to 'asap' to recover the gap. CTV is guaranteed and untouched.`);
+    // Optimization: any auction package far behind plan after day 5 gets a
+    // bid/pacing intervention, sized from the seller's price guidance.
+    for (const sel of selections) {
+      const r = repFor(sel);
+      if (!r || sel.delivery_type === 'guaranteed') continue;
+      const eligible = d.status === 'active' && r.delivery_status === 'delivering' && d.days_elapsed >= 5
+        && r.pacing_index < 0.8 && interventions < 3 && poll - lastInterventionPoll >= 2;
+      if (!eligible) continue;
+
+      const g = sel.pricing.price_guidance;
+      let newBid = r.pacing_index < 0.5 ? g.p75 : round2(g.p50 + 1);
+      if (newBid <= sel.bid) newBid = round2(Math.min(sel.bid * 1.15, g.p75 * 1.4));
+
+      if (!optimizationPhaseEmitted) {
+        optimizationPhaseEmitted = true;
+        await phase('optimization', 'Phase 8 · Optimization', 'Underdelivery detected — buyer adjusts bid and pacing mid-flight.');
+      }
+      await t('optimization', `Intervention ${interventions + 1}: ${sel.role}`,
+        `Day ${d.days_elapsed}: ${sel.role} has spent ${money(r.spend)} of ${money(r.budget)} (pacing ${r.pacing_index.toFixed(2)}). Diagnosis: bid $${sel.bid.toFixed(2)} clears too few auctions vs p50 $${g.p50.toFixed(2)}. Action: raise bid to $${newBid.toFixed(2)} and switch pacing to 'asap' to recover the gap.`);
       await panel('optimization', 'optimizer', {
         decisions: [{
           day: d.days_elapsed,
-          finding: `Display pacing ${dispPkg.pacing_index.toFixed(2)} (spent $${dispPkg.spend.toLocaleString()}/$${dispPkg.budget.toLocaleString()})`,
-          diagnosis: 'Bid $7.00 < p50 $8.50 → low auction win rate',
+          finding: `${sel.role} pacing ${r.pacing_index.toFixed(2)} (spent ${money(r.spend)}/${money(r.budget)})`,
+          diagnosis: `Bid $${sel.bid.toFixed(2)} < market mid $${g.p50.toFixed(2)} → low win rate`,
           action: `update_media_buy: bid → $${newBid.toFixed(2)}, pacing → asap`,
         }],
       }, 'Optimizer engaged');
       const upd = await wire('update_media_buy', {
         media_buy_id: mediaBuyId,
         revision,
-        packages: [{ package_id: pkgDisplay.package_id, bid_price: newBid, pacing: 'asap' }],
+        packages: [{ package_id: sel.pkg.package_id, bid_price: newBid, pacing: 'asap' }],
       }, { phaseKey: 'optimization', note: 'Mid-flight change — the seller applies it to live line items in its ad server.' });
       revision = upd.revision ?? revision + 1;
-      optimized = true;
-      await t('optimization', 'Optimization applied', `Seller confirmed revision ${revision}. Expecting win rate ≈4× higher; display should recover within a few days.`);
+      sel.bid = newBid;
+      interventions += 1;
+      lastInterventionPoll = poll;
+      await t('optimization', 'Optimization applied', `Seller confirmed revision ${revision}. Expecting a much higher win rate at $${newBid.toFixed(2)}; should recover within a few days.`);
     }
 
-    if (optimized && dispPkg && d.status === 'active' && dispPkg.pacing_index >= 0.95 && !ctl.recoveryNoted) {
-      ctl.recoveryNoted = true;
-      await t('delivery', 'Recovery confirmed', `Day ${d.days_elapsed}: display pacing back to ${dispPkg.pacing_index.toFixed(2)} at an effective CPM of $${dispPkg.effective_cpm.toFixed(2)} — still under the $8.50 market mid. The intervention worked.`);
+    if (interventions > 0 && !ctl.recoveryNoted) {
+      const recovering = selections.find((sel) => sel.delivery_type !== 'guaranteed' && repFor(sel)?.pacing_index >= 0.95);
+      if (recovering) {
+        const r = repFor(recovering);
+        ctl.recoveryNoted = true;
+        await t('delivery', 'Recovery confirmed', `Day ${d.days_elapsed}: ${recovering.role} pacing back to ${r.pacing_index.toFixed(2)} at an effective CPM of $${r.effective_cpm.toFixed(2)} — under the $${recovering.pricing.price_guidance.p50.toFixed(2)} market mid. The intervention worked.`);
+      }
     }
 
     if (d.status === 'completed') { final = rep; break; }
@@ -336,24 +514,38 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   await phase('wrapup', 'Phase 9 · Wrap-up', 'Flight complete — final numbers vs the plan.');
   const finalRep = final || (await wire('get_media_buy_delivery', { media_buy_ids: [mediaBuyId] }, { phaseKey: 'wrapup', note: 'Final reconciliation pull — is_final means the seller will invoice on these numbers.' }));
   const fd = finalRep.media_buy_deliveries[0];
-  const ctvF = fd.by_package.find((p) => p.package_id === pkgCtv.package_id);
-  const dispF = fd.by_package.find((p) => p.package_id === pkgDisplay.package_id);
-  const blended = round2(fd.totals.spend / (fd.totals.impressions / 1000));
+  const blended = fd.totals.impressions ? round2(fd.totals.spend / (fd.totals.impressions / 1000)) : 0;
+  const pkgSummaries = selections.map((sel) => {
+    const r = fd.by_package.find((p) => p.package_id === sel.pkg.package_id) || {};
+    return {
+      role: sel.role,
+      product: sel.name,
+      impressions: r.impressions || 0,
+      spend: r.spend || 0,
+      ecpm: r.effective_cpm || 0,
+      detail: sel.delivery_type === 'guaranteed'
+        ? `${Math.round(((r.completed_views || 0) / Math.max(1, r.impressions)) * 100)}% completion`
+        : `CTR ${r.ctr || 0}% · final bid $${(sel.bid ?? 0).toFixed(2)} (${sel.targeting})`,
+    };
+  });
   const summary = {
     media_buy_id: mediaBuyId,
     goal_impressions: plan.goal_impressions,
     delivered_impressions: fd.totals.impressions,
-    goal_attainment: `${Math.round((fd.totals.impressions / plan.goal_impressions) * 100)}%`,
+    goal_attainment: `${Math.round((fd.totals.impressions / Math.max(1, plan.goal_impressions)) * 100)}%`,
     total_spend: fd.totals.spend,
+    placed_budget: selections.reduce((s, x) => s + x.budget, 0),
+    unplaced_budget: unplaced,
     blended_ecpm: blended,
-    ctv: { impressions: ctvF.impressions, ecpm: ctvF.effective_cpm, completion_rate: ctvF.impressions ? round2(ctvF.completed_views / ctvF.impressions) : 0 },
-    display: { impressions: dispF.impressions, ecpm: dispF.effective_cpm, clicks: dispF.clicks, ctr: dispF.ctr },
-    optimization: 'Raised display bid $7.00 → $9.50 + asap pacing on day 6; line recovered to full delivery.',
+    packages: pkgSummaries,
+    optimization: interventions
+      ? `${interventions} mid-flight intervention${interventions === 1 ? '' : 's'} (final display bid $${selections.find((s) => s.delivery_type !== 'guaranteed')?.bid?.toFixed(2) ?? '—'}, asap pacing); line recovered to full delivery.`
+      : 'No intervention needed — all packages paced to plan.',
   };
   await panel('wrapup', 'wrap', summary, 'Final campaign report',
-    `Delivered ${fd.totals.impressions.toLocaleString()} impressions (${summary.goal_attainment} of goal) for $${fd.totals.spend.toLocaleString()} — blended eCPM $${blended} vs ≤$16 target. CTV completed in full at $${ctvF.effective_cpm.toFixed(2)}; display recovered post-optimization at $${dispF.effective_cpm.toFixed(2)} eCPM (under the $8.50 market mid).`);
+    `Delivered ${fd.totals.impressions.toLocaleString()} impressions (${summary.goal_attainment} of the revised goal) for ${money(fd.totals.spend)} — ${Math.round((fd.totals.spend / Math.max(1, summary.placed_budget)) * 100)}% of placed budget, blended eCPM $${blended}.${unplaced ? ` ${money(unplaced)} was flagged unplaced up front (beyond this seller's flight capacity).` : ''}`);
   await t('wrapup', 'Campaign complete',
-    `KPI met: ${summary.goal_attainment} of the ${plan.goal_impressions.toLocaleString()}-impression goal, blended eCPM $${blended} (target ≤ $16), CTV completion ${Math.round(summary.ctv.completion_rate * 100)}%. The full lifecycle — discovery, IO, approval, creatives (incl. a policy rejection), delivery, and one mid-flight optimization — ran agent-to-agent over AdCP.`);
+    `KPI: ${summary.goal_attainment} of the ${plan.goal_impressions.toLocaleString()}-impression goal at $${blended} blended eCPM. ${summary.optimization} The full lifecycle — discovery, ${orderRes.status === 'submitted' ? 'IO approval, ' : ''}creatives${rejected.length ? ' (incl. a policy rejection)' : ''}, delivery${interventions ? ', optimization' : ''} — ran agent-to-agent over AdCP.`);
   await bus.emit({ lane: 'wire', phase: 'wrapup', kind: 'system', title: 'scenario.complete', note: 'Scenario finished.', data: { summary } });
   return summary;
 }

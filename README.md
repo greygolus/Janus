@@ -40,6 +40,14 @@ The default scenario: **$25,000, 14-day flight** (1 simulated day ≈ 1.1 s, so 
 run takes ~45 s). The brief is editable in the dashboard before you press Run — it
 travels verbatim inside `get_products`.
 
+**Any budget works** — the buyer adapts its plan to what the inventory can actually
+absorb: below CTV minimums it goes display-only ($2k); mid budgets trigger
+minimum-spend repair ($12k → CTV raised to its $10k floor); large display budgets
+widen targeting metro → national ($250k); and beyond the seller's total flight
+capacity (~$360k) it places the maximum and flags the remainder as **unplaced**,
+explaining that production buyers would split across additional sellers. Budgets
+under every product minimum (< $1k) are declined with a clear message.
+
 ## Sharing the demo
 
 The dashboard has two modes. **Live mode** (local `start.js`) runs the real agents.
@@ -117,11 +125,15 @@ target, and targeting capability:
 | Product | Score | Verdict |
 |---|---|---|
 | Meridian+ CTV — Primetime (guaranteed, $34 fixed) | 87 | **SELECTED** — locks 441,176 impressions |
-| MeridianPost Run-of-Site Display (auction, $6 floor, p50 $8.50) | 80 | **SELECTED** — opening bid **$7.00**, deliberately under p50 |
-| Meridian+ CTV Run of Network | ~69 | passed — primary reach should be guaranteed |
-| Homepage Billboard Takeover ($22 fixed) | ~46 | passed — too pricey for the support role |
+| MeridianPost Run-of-Site Display (auction, $6 floor, p50 $8.50) | 85 | **SELECTED** — opening bid **$7.00**, deliberately under p50 |
+| Meridian+ CTV Run of Network | 76 | passed — primary reach should be guaranteed |
+| Homepage Billboard Takeover ($22 fixed) | ~36 | passed — too pricey for the support role, no 970×250 asset |
 
-That low $7 display bid is intentional strategy — and the seed of phase 8.
+The allocator then checks each pick against **minimum spends and real capacity**
+(products carry `estimated_daily_impressions`), repairs or drops what doesn't fit,
+and revises the reach goal from actual prices. That low $7 display bid is
+intentional strategy — there's slack in the flight, so test cheap reach first. It's
+also the seed of phase 8.
 
 ### 4 · Order
 `create_media_buy` — one insertion order, two packages (guaranteed CTV + auction
@@ -168,21 +180,25 @@ winning too few auctions. The agent notes it, deliberately waits out early-fligh
 noise, and keeps watching.
 
 ### 8 · Optimization
-At day 6 with display still <0.75, the optimizer acts:
+At day 6 with display still far behind, the optimizer sizes a new bid from the
+seller's price guidance (deep underdelivery → straight to p75) and switches the
+line to asap pacing:
 
 ```json
 { "media_buy_id": "mb_…", "revision": 1,
-  "packages": [{ "package_id": "pkg_…", "bid_price": 9.5, "pacing": "asap" }] }
+  "packages": [{ "package_id": "pkg_…", "bid_price": 10.2, "pacing": "asap" }] }
 ```
 
-`update_media_buy` → the seller applies it to live line items (revision 2). Win rate
-roughly quadruples; display recovers to pacing ~1.0 and finishes its full $10k.
+`update_media_buy` → the seller applies it to live line items (revision 2). Win
+rate jumps an order of magnitude; display recovers to pacing 1.0 and finishes its
+full $10k. If a single intervention weren't enough, the optimizer escalates (up to
+three times, with a cooldown between attempts).
 
 ### 9 · Wrap-up
 Final `get_media_buy_delivery` returns `is_final: true` (invoiceable numbers):
-**1,740,237 impressions (112% of goal), $24,999.88 spend (100.0% of budget),
-$14.37 blended eCPM** — CTV delivered its guarantee exactly; display ended at ~$7.97
-eCPM, under the $8.50 market mid. The buyer posts its KPI scorecard.
+**1,680,015 impressions (109% of the revised goal), $24,999.81 spend (100.0% of
+budget), $14.88 blended eCPM** — CTV delivered its guarantee exactly; display ended
+at $8.31 eCPM, under the $8.50 market mid. The buyer posts its KPI scorecard.
 
 `node verify.js` asserts this entire story (all tasks seen on the wire, `submitted`
 path taken, webhook received, one rejection + recovery, exactly one optimization,

@@ -10,10 +10,9 @@ import { id, seededRng, round2 } from '../lib/ids.js';
 import { findProduct } from './catalog.js';
 
 const AUCTION = {
-  dailyMatchedRequests: 165000, // requests/day matching the buy's geo targeting
-  floor: 6.0,
-  p75: 10.2,
-  asapBoost: 1.35, // extra query share when pacing = 'asap'
+  geoShare: 0.2, // share of a product's daily avails matching a metro-targeted buy
+  maxWinRate: 0.93,
+  curve: 1.8, // steeper-than-linear: low bids win disproportionately few auctions
 };
 
 export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
@@ -22,20 +21,45 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
   let rng = seededRng(1337);
   const mediaBuys = new Map();
 
-  function winRate(bid) {
-    return Math.min(0.93, Math.max(0.04, (bid - AUCTION.floor) / (AUCTION.p75 - AUCTION.floor + 0.3)));
+  // How many auction requests/day this line item can even see, given its
+  // product's audience size and whether the buy is metro-targeted.
+  function requestsFor(pkg) {
+    const product = findProduct(pkg.product_id);
+    const geoTargeted = (pkg.targeting_overlay?.geo_metros || []).length > 0;
+    return Math.round(product.daily_avail_impressions * (geoTargeted ? AUCTION.geoShare : 1));
   }
 
-  function checkAvails({ product_id, pricing, budget }) {
+  function winRate(pkg) {
+    const floor = pkg.pricing.floor_price;
+    const p75 = pkg.pricing.price_guidance?.p75 ?? floor * 1.7;
+    const bid = pkg.bid_price ?? floor;
+    const x = Math.max(0, Math.min(1, (bid - floor) / (p75 - floor)));
+    return Math.max(0.02, AUCTION.maxWinRate * Math.pow(x, AUCTION.curve));
+  }
+
+  function clearingPrice(pkg) {
+    const floor = pkg.pricing.floor_price;
+    return round2(floor + 0.55 * ((pkg.bid_price ?? floor) - floor));
+  }
+
+  function checkAvails(pkg) {
+    const { product_id, pricing, budget } = pkg;
     const product = findProduct(product_id);
-    const capacity = product.daily_avail_impressions * flightDays * 0.85;
-    const needed =
-      product.delivery_type === 'guaranteed' ? Math.round((budget / pricing.price) * 1000) : null;
+    if (product.delivery_type === 'guaranteed') {
+      const capacity = product.daily_avail_impressions * flightDays * 0.85;
+      const needed = Math.round((budget / pricing.price) * 1000);
+      return { ok: needed <= capacity, product_id, requested_impressions: needed, available_impressions: Math.round(capacity) };
+    }
+    // Auction line: can this targeting realistically absorb the budget at the
+    // top of the price guidance?
+    const requests = requestsFor(pkg);
+    const maxDailySpend = (requests * AUCTION.maxWinRate * (pricing.price_guidance?.p75 ?? pricing.floor_price * 1.7)) / 1000;
     return {
-      ok: needed === null ? true : needed <= capacity,
+      ok: budget <= maxDailySpend * flightDays,
       product_id,
-      requested_impressions: needed,
-      available_impressions: Math.round(capacity),
+      requested_impressions: null,
+      available_impressions: Math.round(requests * AUCTION.maxWinRate * flightDays),
+      estimated_max_spend: Math.round(maxDailySpend * flightDays),
     };
   }
 
@@ -105,7 +129,11 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
       if (!pkg) continue;
       const before = { bid_price: pkg.bid_price, budget: pkg.budget, pacing: pkg.pacing, paused: pkg.paused };
       if (change.bid_price !== undefined) pkg.bid_price = change.bid_price;
-      if (change.budget !== undefined) pkg.budget = change.budget;
+      if (change.budget !== undefined) {
+        pkg.budget = change.budget;
+        // A guaranteed line resized mid-flight re-commits its impression goal.
+        if (pkg.goal_impressions !== null) pkg.goal_impressions = Math.round((pkg.budget / pkg.pricing.price) * 1000);
+      }
       if (change.pacing !== undefined) pkg.pacing = change.pacing;
       if (change.paused !== undefined) pkg.paused = change.paused;
       applied.push({ package_id: pkg.package_id, before, after: { bid_price: pkg.bid_price, budget: pkg.budget, pacing: pkg.pacing, paused: pkg.paused } });
@@ -140,14 +168,16 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
         if (elapsed >= flightDays) impressions = remaining; // make the guarantee exact
         impressions = Math.min(impressions, remaining);
       } else {
-        const boost = pkg.pacing === 'asap' ? AUCTION.asapBoost : 1.0;
-        const wr = winRate(pkg.bid_price ?? pkg.pricing.floor_price);
-        impressions = Math.round(AUCTION.dailyMatchedRequests * boost * wr * jitter());
-        // Auction clears between the floor and the bid.
-        price = round2(pkg.pricing.floor_price + 0.55 * ((pkg.bid_price ?? pkg.pricing.floor_price) - pkg.pricing.floor_price));
+        impressions = Math.round(requestsFor(pkg) * winRate(pkg) * jitter());
+        price = clearingPrice(pkg); // auction clears between floor and bid
         const remainingBudget = pkg.budget - pkg.delivered.spend;
-        const maxImps = Math.floor((remainingBudget / price) * 1000);
-        impressions = Math.min(impressions, Math.max(0, maxImps));
+        if (pkg.pacing === 'even') {
+          // Budget pacing throttle: don't let a hot line burn the budget early.
+          const remDays = Math.max(1, flightDays - elapsed + 1);
+          const dailyCap = (1.15 * remainingBudget) / remDays;
+          impressions = Math.min(impressions, Math.floor((dailyCap / price) * 1000));
+        }
+        impressions = Math.min(impressions, Math.max(0, Math.floor((remainingBudget / price) * 1000)));
       }
       const spend = round2((impressions / 1000) * price);
       const clicks = pkg.kind === 'display' ? Math.round(impressions * 0.0012) : 0;

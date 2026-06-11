@@ -41,7 +41,7 @@
     <div class="panel" id="panel-brief"><h3>1 · Campaign brief</h3><div class="body">
       <div class="brief-inputs">
         <textarea id="inp-brief" rows="5" spellcheck="false"></textarea>
-        <label>Budget (USD) <input id="inp-budget" type="number" value="25000" min="11000" step="500" /></label>
+        <label>Budget (USD) <input id="inp-budget" type="number" value="25000" min="1000" step="500" /></label>
         <p class="hint">Edit the brief, then hit <b>Run scenario</b>. The text travels verbatim inside <code>get_products</code>.</p>
       </div>
       <div id="brief-out"></div>
@@ -109,7 +109,7 @@
       <li><b>Approval</b> — guaranteed inventory ⇒ <code>status: submitted</code>. The seller's order desk (a human, simulated) approves; the buyer learns via <b>webhook</b>, with <code>tasks/get</code> polling as fallback.</li>
       <li><b>Creatives</b> — <code>sync_creatives</code>: one banner is <b>rejected</b> for an unsubstantiated claim; the buyer agent reads the policy feedback, swaps a compliant variant, re-syncs, and the buy goes <b>active</b>.</li>
       <li><b>Delivery</b> — the seller's ad server serves 1 flight-day per second; the buyer polls <code>get_media_buy_delivery</code>.</li>
-      <li><b>Optimization</b> — display underpaces at a $7 bid; the buyer raises it to $9.50 + asap pacing via <code>update_media_buy</code>.</li>
+      <li><b>Optimization</b> — if a low opening bid underpaces, the buyer raises it toward the seller's price guidance (p50/p75) + asap pacing via <code>update_media_buy</code>, escalating if needed.</li>
       <li><b>Wrap-up</b> — final, invoiceable numbers vs the plan's KPI.</li>
     </ol>
     <p class="dim">Faithful to the AdCP v3 task shapes (envelope statuses <code>completed / submitted / working / failed</code>, product &amp; delivery schemas) with a simplified transport: MCP-flavored JSON-RPC over plain HTTP. Simulation, not real media.</p>

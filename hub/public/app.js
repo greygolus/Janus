@@ -125,6 +125,8 @@ function renderPanels(S) {
     ['CPM targets', `CTV ≤ $${P.plan.target_cpm.ctv} · Display ≤ $${P.plan.target_cpm.display}`],
     ['Goal', `≥ ${num(P.plan.goal_impressions)} impressions`],
     ['Geo', P.plan.geo.map(esc).join(', ')],
+    ['Display targeting', P.plan.display_targeting ? badge(P.plan.display_targeting === 'national' ? 'national' : 'geo') : undefined],
+    ['Unplaced', P.plan.unplaced > 0 ? `<span style="color:var(--warn)">${money(P.plan.unplaced)} beyond seller capacity</span>` : undefined],
     ['KPI', esc(P.plan.kpi)],
   ]) : '<em>—</em>';
 
@@ -175,9 +177,9 @@ function renderPanels(S) {
       <div class="metric"><b>${money(P.wrap.blended_ecpm)}</b><span>blended eCPM</span></div>
     </div>
     ${kv([
-      ['CTV', `${num(P.wrap.ctv.impressions)} imps · eCPM ${money(P.wrap.ctv.ecpm)} · ${Math.round(P.wrap.ctv.completion_rate * 100)}% completion`],
-      ['Display', `${num(P.wrap.display.impressions)} imps · eCPM ${money(P.wrap.display.ecpm)} · CTR ${P.wrap.display.ctr}%`],
+      ...(P.wrap.packages || []).map((p) => [p.role, `${num(p.impressions)} imps · eCPM ${money(p.ecpm)} · ${esc(p.detail)}`]),
       ['Optimization', esc(P.wrap.optimization)],
+      ['Unplaced', P.wrap.unplaced_budget > 0 ? `<span style="color:var(--warn)">${money(P.wrap.unplaced_budget)} (beyond seller capacity — flagged up front)</span>` : undefined],
     ])}` : '<em>—</em>';
 
   $('#panel-auth .body').innerHTML = P.auth ? kv([
