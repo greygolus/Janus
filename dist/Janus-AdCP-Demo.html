@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Janus · AdCP Buyer ⇄ Seller</title>
+<style>
+:root {
+  --bg: #0b1020;
+  --bg2: #11182e;
+  --card: #151d36;
+  --card2: #1a2342;
+  --line: #27325a;
+  --text: #dde5f7;
+  --dim: #8b97b8;
+  --buyer: #38bdf8;
+  --seller: #f59e0b;
+  --wire: #a78bfa;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --mono: Consolas, 'Cascadia Code', Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, 'Segoe UI', sans-serif;
+  display: flex; flex-direction: column;
+}
+code { font-family: var(--mono); color: var(--wire); font-size: 0.92em; }
+.hidden { display: none !important; }
+em { color: var(--dim); }
+
+/* ── header ─────────────────────────────────────────────────────────── */
+#topbar {
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  padding: 10px 16px; background: var(--bg2); border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 20;
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.logo { font-size: 26px; color: var(--wire); }
+.brand h1 { margin: 0; font-size: 17px; letter-spacing: 3px; }
+.brand p { margin: 0; font-size: 11px; color: var(--dim); }
+.controls { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+button {
+  background: var(--card2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 7px; padding: 7px 13px; cursor: pointer; font: inherit; font-size: 13px;
+}
+button:hover { border-color: var(--wire); }
+button.primary { background: linear-gradient(135deg, #2563eb, #7c3aed); border: none; font-weight: 600; }
+button.primary:disabled { opacity: 0.45; cursor: wait; }
+.step-toggle { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--dim); cursor: pointer; }
+#step-controls { display: inline-flex; align-items: center; gap: 4px; }
+#step-pos { font-family: var(--mono); font-size: 12px; color: var(--dim); min-width: 56px; text-align: center; }
+
+/* phase strip */
+#phase-strip { display: flex; gap: 4px; flex-wrap: wrap; }
+.phase-chip {
+  font-size: 10.5px; padding: 3px 9px; border-radius: 99px;
+  border: 1px solid var(--line); color: var(--dim); white-space: nowrap;
+}
+.phase-chip.done { color: var(--text); border-color: #3b4a7a; background: #1c2547; }
+.phase-chip.now { color: #0b1020; background: var(--wire); border-color: var(--wire); font-weight: 700; }
+
+/* ── board ──────────────────────────────────────────────────────────── */
+#board {
+  flex: 1; display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 12px;
+  padding: 12px 16px 0; min-height: 0; align-items: stretch; overflow: hidden;
+}
+.column {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  overflow-y: auto; min-height: 0; padding-bottom: 64px; scrollbar-width: thin;
+}
+.column > * { flex-shrink: 0; }
+.col-head { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); }
+.col-head h2 { margin: 0; font-size: 15px; }
+.col-head .sub { font-size: 11px; color: var(--dim); }
+.buyer-head { background: linear-gradient(180deg, rgba(56,189,248,0.14), transparent); border-color: rgba(56,189,248,0.4); }
+.seller-head { background: linear-gradient(180deg, rgba(245,158,11,0.14), transparent); border-color: rgba(245,158,11,0.4); }
+.wire-head { background: linear-gradient(180deg, rgba(167,139,250,0.14), transparent); border-color: rgba(167,139,250,0.4); text-align: center; }
+
+/* panels */
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; transition: border-color 0.3s; }
+.panel h3 {
+  margin: 0; padding: 7px 11px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.7px;
+  color: var(--dim); border-bottom: 1px solid var(--line); background: rgba(255,255,255,0.02);
+  display: flex; align-items: center; gap: 7px;
+}
+.panel h3::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
+.panel.active { border-color: var(--wire); }
+.panel.active h3::before { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+#col-buyer .panel.active { border-color: rgba(56,189,248,0.6); }
+#col-seller .panel.active { border-color: rgba(245,158,11,0.6); }
+.panel .body { padding: 9px 11px; font-size: 12.5px; overflow-wrap: anywhere; }
+.panel .body table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.panel .body th { text-align: left; color: var(--dim); font-weight: 600; padding: 3px 6px 3px 0; border-bottom: 1px solid var(--line); }
+.panel .body td { padding: 4px 6px 4px 0; border-bottom: 1px solid rgba(39,50,90,0.5); vertical-align: top; }
+.log-body { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.log-line { border-left: 2px solid var(--line); padding-left: 8px; }
+.log-line b { display: block; font-size: 12px; }
+.log-line span { color: var(--dim); font-size: 11.5px; }
+#col-buyer .log-line { border-left-color: var(--buyer); }
+#col-seller .log-line { border-left-color: var(--seller); }
+
+.brief-inputs textarea {
+  width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+  border-radius: 7px; padding: 8px; font: 12px/1.5 var(--mono); resize: vertical;
+}
+.brief-inputs label { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--dim); }
+.brief-inputs input {
+  background: var(--bg); color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; padding: 5px 8px; font-family: var(--mono); width: 110px;
+}
+.hint { font-size: 11px; color: var(--dim); margin: 6px 0 0; }
+
+/* badges & bars */
+.badge {
+  display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+  padding: 2px 8px; border-radius: 99px; text-transform: uppercase;
+}
+.badge.completed, .badge.approved, .badge.active, .badge.ok, .badge.delivering { background: rgba(52,211,153,0.16); color: var(--ok); }
+.badge.submitted, .badge.working, .badge.pending_creatives, .badge.reviewing, .badge.queued, .badge.syncing { background: rgba(251,191,36,0.15); color: var(--warn); }
+.badge.rejected, .badge.failed { background: rgba(248,113,113,0.16); color: var(--bad); }
+.badge.selected { background: rgba(56,189,248,0.16); color: var(--buyer); }
+.badge.neutral, .badge.in_library, .badge.passed, .badge.reserved { background: rgba(139,151,184,0.15); color: var(--dim); }
+.bar { height: 7px; background: var(--bg); border-radius: 99px; overflow: hidden; margin-top: 3px; }
+.bar > i { display: block; height: 100%; border-radius: 99px; background: var(--ok); transition: width 0.4s; }
+.bar > i.warn { background: var(--warn); }
+.bar > i.bad { background: var(--bad); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 12px; }
+.kv dt { color: var(--dim); }
+.kv dd { margin: 0; font-family: var(--mono); font-size: 11.5px; }
+.metric-row { display: flex; gap: 14px; flex-wrap: wrap; margin: 4px 0; }
+.metric { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-width: 86px; }
+.metric b { display: block; font-size: 15px; font-family: var(--mono); }
+.metric span { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.4px; }
+
+/* ── wire feed ──────────────────────────────────────────────────────── */
+#wire-feed { display: flex; flex-direction: column; gap: 8px; }
+.wire-empty { color: var(--dim); text-align: center; padding: 30px 10px; font-size: 13px; }
+.phase-sep { display: flex; align-items: center; gap: 10px; color: var(--wire); font-size: 11.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-top: 6px; }
+.phase-sep::before, .phase-sep::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--wire), transparent); opacity: 0.5; }
+.wire-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; }
+.wire-card.b2s { border-left: 3px solid var(--buyer); }
+.wire-card.s2b { border-left: 3px solid var(--seller); border-left-style: solid; }
+.wire-card.webhook { border-style: dashed; border-left: 3px dashed var(--seller); }
+.wire-card.compact { padding: 5px 11px; }
+.wire-card.sys { border-left: 3px solid var(--ok); }
+.wire-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dir { font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.dir.b2s { color: var(--buyer); }
+.dir.s2b { color: var(--seller); }
+.task-name { font-family: var(--mono); font-size: 12.5px; font-weight: 700; }
+.lat { margin-left: auto; font-size: 10px; color: var(--dim); font-family: var(--mono); }
+.wire-note { font-size: 11.5px; color: var(--dim); margin-top: 3px; }
+.wire-card details { margin-top: 5px; }
+.wire-card summary { font-size: 10.5px; color: var(--wire); cursor: pointer; user-select: none; }
+.wire-card pre {
+  margin: 5px 0 0; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px;
+  font: 10.5px/1.5 var(--mono); overflow-x: auto; max-height: 280px; overflow-y: auto;
+  white-space: pre-wrap; word-break: break-word;
+}
+.spinner { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--wire); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* reveal animation */
+.wire-card, .log-line { animation: pop 0.25s ease-out; }
+@keyframes pop { from { opacity: 0; transform: translateY(4px); } }
+
+/* ── explain bar ────────────────────────────────────────────────────── */
+#explain-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: flex; gap: 10px; align-items: center;
+  background: rgba(17, 24, 46, 0.97); border-top: 1px solid var(--line);
+  padding: 9px 16px; font-size: 13px; backdrop-filter: blur(6px);
+}
+#explain-bar .tag { color: var(--ok); }
+#explain-text { color: var(--text); }
+
+/* ── how dialog ─────────────────────────────────────────────────────── */
+dialog {
+  background: var(--card); color: var(--text); border: 1px solid var(--line);
+  border-radius: 14px; max-width: 880px; width: 92vw; max-height: 86vh; overflow-y: auto; padding: 22px 26px;
+}
+dialog::backdrop { background: rgba(5, 8, 18, 0.75); }
+dialog h2 { margin-top: 0; }
+dialog h3 { margin-bottom: 6px; }
+.arch { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 14px 0; }
+.arch-box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 12px; }
+.arch-box h4 { margin: 0 0 6px; font-size: 12.5px; }
+.arch-box ul { margin: 0; padding-left: 16px; color: var(--dim); }
+.arch-box ul.mono { font-family: var(--mono); list-style: none; padding-left: 0; }
+.buyer-tint { background: rgba(56,189,248,0.07); border-color: rgba(56,189,248,0.35); }
+.seller-tint { background: rgba(245,158,11,0.07); border-color: rgba(245,158,11,0.35); }
+.wire-tint { background: rgba(167,139,250,0.07); border-color: rgba(167,139,250,0.35); }
+.phase-list li { margin-bottom: 5px; font-size: 13px; }
+.dim { color: var(--dim); font-size: 12px; }
+
+@media (max-width: 1100px) {
+  /* Stacked layout: the board scrolls as one page, columns take natural height. */
+  #board { grid-template-columns: 1fr; overflow-y: auto; }
+  .column { overflow: visible; min-height: auto; padding-bottom: 0; }
+  .column:last-child { padding-bottom: 64px; }
+  .arch { grid-template-columns: 1fr; }
+}
+
+</style>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">
+    <span class="logo">◑</span>
+    <div>
+      <h1>JANUS</h1>
+      <p>AdCP programmatic · buyer agent ⇄ seller agent</p>
+    </div>
+  </div>
+  <div id="phase-strip"></div>
+  <div class="controls">
+    <button id="btn-run" class="primary">▶ Run scenario</button>
+    <label class="step-toggle"><input type="checkbox" id="chk-step" /> Step mode</label>
+    <span id="step-controls" class="hidden">
+      <button id="btn-start" title="Jump to start (replay)">«</button>
+      <button id="btn-prev" title="Previous event">‹</button>
+      <span id="step-pos">0/0</span>
+      <button id="btn-next" title="Next event">›</button>
+      <button id="btn-end" title="Reveal everything">»</button>
+    </span>
+    <button id="btn-reset">Reset</button>
+    <button id="btn-how">How it works</button>
+  </div>
+</header>
+
+<main id="board">
+  <section class="column" id="col-buyer">
+    <div class="col-head buyer-head">
+      <h2>🛒 Janus Buyer Agent</h2>
+      <span class="sub">acts for Voltaic Cycles (advertiser) · :4002</span>
+    </div>
+    <div class="panel" id="panel-buyer-log"><h3>Agent reasoning</h3><div class="body log-body"><em>idle — run the scenario</em></div></div>
+    <div class="panel" id="panel-brief"><h3>1 · Campaign brief</h3><div class="body">
+      <div class="brief-inputs">
+        <textarea id="inp-brief" rows="5" spellcheck="false"></textarea>
+        <label>Budget (USD) <input id="inp-budget" type="number" value="25000" min="11000" step="500" /></label>
+        <p class="hint">Edit the brief, then hit <b>Run scenario</b>. The text travels verbatim inside <code>get_products</code>.</p>
+      </div>
+      <div id="brief-out"></div>
+    </div></div>
+    <div class="panel" id="panel-plan"><h3>Planner → media plan</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-eval"><h3>3 · Product evaluator</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-buy"><h3>4 · Buy manager</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-creatives"><h3>6 · Creative library</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-monitor"><h3>7 · Delivery monitor</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-optimizer"><h3>8 · Optimizer</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-wrap"><h3>9 · Campaign report</h3><div class="body"><em>—</em></div></div>
+  </section>
+
+  <section class="column" id="col-wire">
+    <div class="col-head wire-head">
+      <h2>⇄ The wire — AdCP over MCP (JSON-RPC)</h2>
+      <span class="sub">every message between the two agents, in order</span>
+    </div>
+    <div id="wire-feed"><p class="wire-empty">Protocol traffic will appear here.<br/>Buyer → seller calls, seller → buyer responses &amp; webhooks.</p></div>
+  </section>
+
+  <section class="column" id="col-seller">
+    <div class="col-head seller-head">
+      <h2>🏛 Meridian Sales Agent</h2>
+      <span class="sub">acts for Meridian Media Group (publisher) · :4001</span>
+    </div>
+    <div class="panel" id="panel-seller-log"><h3>Agent reasoning</h3><div class="body log-body"><em>idle — waiting for a buyer</em></div></div>
+    <div class="panel" id="panel-auth"><h3>Gateway · principal auth</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-catalog"><h3>2 · Product catalog</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-orderdesk"><h3>5 · Order desk (human-in-the-loop)</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-review"><h3>6 · Creative review</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-adserver"><h3>7 · Ad server</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-reporting"><h3>Reporting</h3><div class="body"><em>—</em></div></div>
+  </section>
+</main>
+
+<footer id="explain-bar">
+  <span class="tag">●</span><span id="explain-text">Press <b>Run scenario</b> to watch two agents transact a $25k campaign over AdCP — or enable <b>Step mode</b> first to walk through every message yourself.</span>
+</footer>
+
+<dialog id="how-dialog">
+  <article>
+    <h2>How this demo works</h2>
+    <p><b>AdCP (Ad Context Protocol)</b> is the open standard that lets AI agents buy and sell advertising. A <b>buyer agent</b> (working for an advertiser) talks to a <b>seller agent</b> (working for a publisher) using a small set of well-defined tasks carried over MCP or A2A.</p>
+    <div class="arch">
+      <div class="arch-box buyer-tint">
+        <h4>Buyer · Janus (:4002)</h4>
+        <ul><li>Planner — brief → media plan</li><li>Evaluator — scores products</li><li>Buy manager — IO lifecycle</li><li>Creative library</li><li>Delivery monitor + optimizer</li><li>Webhook receiver <code>/webhooks/adcp</code></li></ul>
+      </div>
+      <div class="arch-box wire-tint">
+        <h4>AdCP tasks on the wire</h4>
+        <ul class="mono"><li>get_products</li><li>list_creative_formats</li><li>create_media_buy</li><li>tasks/get + webhook</li><li>sync_creatives</li><li>get_media_buy_delivery</li><li>update_media_buy</li></ul>
+      </div>
+      <div class="arch-box seller-tint">
+        <h4>Seller · Meridian (:4001)</h4>
+        <ul><li>Gateway — token → principal</li><li>Catalog — interprets the brief</li><li>Order desk — human approval</li><li>Creative review — policy gate</li><li>Ad server — avails, reservation, delivery</li><li>Reporting</li></ul>
+      </div>
+    </div>
+    <h3>The 9 phases you'll see</h3>
+    <ol class="phase-list">
+      <li><b>Brief</b> — advertiser gives the buyer agent a goal + $25k budget.</li>
+      <li><b>Discovery</b> — <code>get_products</code>: the brief travels as natural language; the seller interprets it against its own inventory.</li>
+      <li><b>Evaluation</b> — buyer scores each product (channel fit, price vs target, delivery type) and allocates budget.</li>
+      <li><b>Order</b> — <code>create_media_buy</code>: two packages (guaranteed CTV + auction display) in one insertion order.</li>
+      <li><b>Approval</b> — guaranteed inventory ⇒ <code>status: submitted</code>. The seller's order desk (a human, simulated) approves; the buyer learns via <b>webhook</b>, with <code>tasks/get</code> polling as fallback.</li>
+      <li><b>Creatives</b> — <code>sync_creatives</code>: one banner is <b>rejected</b> for an unsubstantiated claim; the buyer agent reads the policy feedback, swaps a compliant variant, re-syncs, and the buy goes <b>active</b>.</li>
+      <li><b>Delivery</b> — the seller's ad server serves 1 flight-day per second; the buyer polls <code>get_media_buy_delivery</code>.</li>
+      <li><b>Optimization</b> — display underpaces at a $7 bid; the buyer raises it to $9.50 + asap pacing via <code>update_media_buy</code>.</li>
+      <li><b>Wrap-up</b> — final, invoiceable numbers vs the plan's KPI.</li>
+    </ol>
+    <p class="dim">Faithful to the AdCP v3 task shapes (envelope statuses <code>completed / submitted / working / failed</code>, product &amp; delivery schemas) with a simplified transport: MCP-flavored JSON-RPC over plain HTTP. Simulation, not real media.</p>
+    <form method="dialog"><button class="primary">Close</button></form>
+  </article>
+</dialog>
+
+<script>window.__JANUS_EVENTS__ = [{"actor":"buyer","ts":1781186557846,"lane":"wire","phase":"brief","kind":"phase","title":"Phase 1 · Campaign brief","note":"The advertiser hands the buyer agent a goal, a budget, and constraints.","seq":1},{"actor":"buyer","ts":1781186557851,"lane":"buyer","phase":"brief","kind":"state","title":"Brief received","note":"Voltaic Cycles briefs the agent: $25,000 over 14 days.","data":{"panel":"brief","data":{"advertiser":"Voltaic Cycles","product":"EcoRide One commuter e-bike","budget":25000,"currency":"USD","flight_days":14,"brief":"Launch campaign for the EcoRide One commuter e-bike. Reach eco-conscious urban commuters in Chicago and New York with streaming CTV video as the lead channel and news-site display for frequency. Awareness goal: maximize quality reach over a 2-week flight. Premium, brand-safe environments only.","po_number":"PO-VLT-2026-0611"}},"seq":2},{"actor":"buyer","ts":1781186557856,"lane":"buyer","phase":"brief","kind":"thought","title":"Media plan derived","note":"Planner reads the brief: lead channel CTV (60% = $15,000), support display (40% = $10,000). Goal ≥ 1,560,000 impressions at ≤ $16 blended eCPM, geo-focused on Chicago + NYC.","seq":3},{"actor":"buyer","ts":1781186557857,"lane":"buyer","phase":"brief","kind":"state","title":"Media plan ready","data":{"panel":"plan","data":{"channels":["ctv","display"],"split":{"ctv":0.6,"display":0.4},"budgets":{"ctv":15000,"display":10000},"target_cpm":{"ctv":35,"display":12},"goal_impressions":1560000,"geo":["Chicago (DMA 602)","New York (DMA 501)"],"kpi":"Awareness — maximize quality reach; CTV completion rate ≥ 90%"}},"seq":4},{"actor":"buyer","ts":1781186557859,"lane":"wire","phase":"discovery","kind":"phase","title":"Phase 2 · Discovery","note":"Buyer connects to the sales agent and asks for products matching the brief.","seq":5},{"actor":"buyer","ts":1781186557861,"lane":"wire","phase":"discovery","kind":"wire.request","direction":"buyer->seller","taskName":"initialize","ref":"call_8939a45657","compact":false,"title":"→ initialize","note":"MCP handshake: agree on protocol version and capabilities.","data":{"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"janus-buyer-agent","version":"1.0.0"}}},"seq":6},{"actor":"buyer","ts":1781186557867,"lane":"wire","phase":"discovery","kind":"wire.response","direction":"seller->buyer","taskName":"initialize","ref":"call_8939a45657","compact":false,"ms":5,"title":"← initialize [ok]","note":"","data":{"protocolVersion":"2025-06-18","serverInfo":{"name":"meridian-sales-agent","version":"1.0.0","publisher":"Meridian Media Group"},"capabilities":{"tools":{}}},"seq":7},{"actor":"buyer","ts":1781186557868,"lane":"wire","phase":"discovery","kind":"wire.request","direction":"buyer->seller","taskName":"tools/list","ref":"call_700bb86c5d","compact":false,"title":"→ tools/list","note":"Capability discovery: which AdCP tasks does this sales agent support?","data":{"method":"tools/list","params":{}},"seq":8},{"actor":"buyer","ts":1781186557872,"lane":"wire","phase":"discovery","kind":"wire.response","direction":"seller->buyer","taskName":"tools/list","ref":"call_700bb86c5d","compact":false,"ms":1,"title":"← tools/list [ok]","note":"","data":{"tools":[{"name":"get_products","description":"Discover relevant inventory from a natural-language brief plus structured filters.","inputSchema":{"type":"object"}},{"name":"list_creative_formats","description":"List creative format specs this publisher accepts.","inputSchema":{"type":"object"}},{"name":"create_media_buy","description":"Submit an insertion order (packages, budgets, flight). Guaranteed inventory returns status=submitted and completes via webhook after sales approval.","inputSchema":{"type":"object"}},{"name":"sync_creatives","description":"Upload creatives, run policy review, and assign approved creatives to packages.","inputSchema":{"type":"object"}},{"name":"update_media_buy","description":"Mid-flight changes: bid, budget, pacing, pause/resume per package.","inputSchema":{"type":"object"}},{"name":"get_media_buy_delivery","description":"Delivery metrics: impressions, spend, pacing, per-package and daily breakdowns.","inputSchema":{"type":"object"}}]},"seq":9},{"actor":"buyer","ts":1781186557872,"lane":"buyer","phase":"discovery","kind":"thought","title":"Capability check passed","note":"Seller offers 6 AdCP tasks — all 5 required for this campaign are present (get_products, create_media_buy, sync_creatives, get_media_buy_delivery, update_media_buy).","seq":10},{"actor":"buyer","ts":1781186557873,"lane":"wire","phase":"discovery","kind":"wire.request","direction":"buyer->seller","taskName":"get_products","ref":"call_3ebddcfa67","compact":false,"title":"→ get_products","note":"The brief travels as natural language — the SELLER interprets it against its own inventory. No taxonomy mapping needed.","data":{"method":"tools/call","params":{"name":"get_products","arguments":{"buying_mode":"brief","brief":"Launch campaign for the EcoRide One commuter e-bike. Reach eco-conscious urban commuters in Chicago and New York with streaming CTV video as the lead channel and news-site display for frequency. Awareness goal: maximize quality reach over a 2-week flight. Premium, brand-safe environments only.","brand":{"name":"Voltaic Cycles","domain":"voltaiccycles.example"},"filters":{"channels":["ctv","display"],"countries":["US"],"budget_range":{"currency":"USD","max":25000}}}}},"seq":11},{"actor":"seller","ts":1781186557875,"lane":"seller","phase":"discovery","kind":"state","title":"Principal authenticated","note":"Token verified → principal 'Janus Buyer Agent' buying on behalf of Voltaic Cycles. Context ctx_e8880985e4 opened.","data":{"panel":"auth","data":{"account_id":"acct_voltaic_cycles","advertiser":"Voltaic Cycles","advertiser_domain":"voltaiccycles.example","agent":"Janus Buyer Agent","token_masked":"…_janus","context_id":"ctx_e8880985e4"}},"seq":12},{"actor":"buyer","ts":1781186557876,"lane":"wire","phase":"discovery","kind":"wire.response","direction":"seller->buyer","taskName":"get_products","ref":"call_3ebddcfa67","compact":false,"ms":1,"title":"← get_products [completed]","note":"Returning 4 products relevant to the brief for Voltaic Cycles.","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_6fbca2b0c8","status":"completed","message":"Returning 4 products relevant to the brief for Voltaic Cycles.","products":[{"product_id":"prod_ctv_primetime","name":"Meridian+ CTV — Primetime Streaming","description":"Guaranteed 30s pods in primetime streaming content on Meridian+. Big-screen, co-viewed, brand-safe environment with household-level geo targeting.","format_ids":["video_30s_hosted"],"delivery_type":"guaranteed","pricing_options":[{"pricing_option_id":"cpm_usd_fixed","model":"cpm","currency":"USD","price":34,"is_fixed_price":true}],"publisher_properties":[{"publisher_domain":"meridianmedia.example","property_ids":["prop_meridian_plus"]}],"signal_targeting_allowed":true,"targeting_capabilities":["geo_metros","dayparts","frequency_cap"],"measurement_terms":{"billing_event":"impression","viewability_standard":"MRC"},"performance_standards":[{"metric":"completion_rate","threshold":0.9}],"channels":["ctv"],"min_spend":10000,"brief_relevance":"Matches brief on: ctv, video, streaming, premium, awareness, reach, commuter, urban"},{"product_id":"prod_ctv_ron","name":"Meridian+ CTV — Run of Network","description":"Non-guaranteed 15/30s video across all Meridian+ content, cleared in a first-look auction.","format_ids":["video_30s_hosted"],"delivery_type":"non_guaranteed","pricing_options":[{"pricing_option_id":"cpm_usd_auction","model":"cpm","currency":"USD","floor_price":18,"price_guidance":{"p25":19.5,"p50":22,"p75":25.5},"is_fixed_price":false}],"publisher_properties":[{"publisher_domain":"meridianmedia.example","property_ids":["prop_meridian_plus"]}],"signal_targeting_allowed":true,"targeting_capabilities":["geo_metros","frequency_cap"],"measurement_terms":{"billing_event":"impression","viewability_standard":"MRC"},"performance_standards":[],"channels":["ctv"],"min_spend":2500,"brief_relevance":"Matches brief on: ctv, video, streaming, awareness"},{"product_id":"prod_display_homepage","name":"MeridianPost.com — Homepage Billboard Takeover","description":"Guaranteed 100% SOV billboard (970×250) on the MeridianPost homepage. High-impact news environment.","format_ids":["display_970x250"],"delivery_type":"guaranteed","pricing_options":[{"pricing_option_id":"cpm_usd_fixed","model":"cpm","currency":"USD","price":22,"is_fixed_price":true}],"publisher_properties":[{"publisher_domain":"meridianmedia.example","property_ids":["prop_meridianpost"]}],"signal_targeting_allowed":false,"targeting_capabilities":["dayparts"],"measurement_terms":{"billing_event":"impression","viewability_standard":"MRC"},"performance_standards":[{"metric":"viewability","threshold":0.8}],"channels":["display"],"min_spend":15000,"brief_relevance":"Matches brief on: display, premium, launch"},{"product_id":"prod_display_ros","name":"MeridianPost.com — Run-of-Site Display","description":"Non-guaranteed standard display (300×250, 728×90, 300×600) across all MeridianPost editorial. Metro-level geo targeting, auction-cleared above the floor.","format_ids":["display_300x250","display_728x90"],"delivery_type":"non_guaranteed","pricing_options":[{"pricing_option_id":"cpm_usd_auction","model":"cpm","currency":"USD","floor_price":6,"price_guidance":{"p25":7.2,"p50":8.5,"p75":10.2},"is_fixed_price":false}],"publisher_properties":[{"publisher_domain":"meridianmedia.example","property_ids":["prop_meridianpost"]}],"signal_targeting_allowed":true,"targeting_capabilities":["geo_metros","frequency_cap","contextual_sections"],"measurement_terms":{"billing_event":"impression","viewability_standard":"MRC"},"performance_standards":[{"metric":"viewability","threshold":0.65}],"channels":["display"],"min_spend":1000,"brief_relevance":"Matches brief on: display, commuter, urban"}],"filter_diagnostics":["prod_podcast_midroll excluded: channel 'audio' not in requested channels [ctv, display]"]},"seq":13},{"actor":"buyer","ts":1781186557879,"lane":"buyer","phase":"discovery","kind":"thought","title":"4 products returned","note":"Seller matched the brief to 4 products and explained why each is relevant (brief_relevance). 1 products were excluded by my filters (e.g. audio).","seq":14},{"actor":"seller","ts":1781186557875,"lane":"seller","phase":"discovery","kind":"thought","title":"Interpreting buyer brief","note":"Sales agent parses the natural-language brief against 5 catalog products, applying structured filters (channels, budget).","seq":15},{"actor":"buyer","ts":1781186557880,"lane":"wire","phase":"evaluation","kind":"phase","title":"Phase 3 · Evaluation","note":"Buyer scores each product against the plan and allocates budget.","seq":16},{"actor":"seller","ts":1781186557875,"lane":"seller","phase":"discovery","kind":"state","title":"Catalog queried","note":"4 of 5 products matched the brief and filters; 1 excluded by filters.","data":{"panel":"catalog","data":{"publisher":"Meridian Media Group","products":[{"product_id":"prod_ctv_primetime","name":"Meridian+ CTV — Primetime Streaming","channel":"ctv","delivery_type":"guaranteed","price":"$34.00 CPM fixed","matched":true},{"product_id":"prod_ctv_ron","name":"Meridian+ CTV — Run of Network","channel":"ctv","delivery_type":"non_guaranteed","price":"$18.00 floor / p50 $22.00","matched":true},{"product_id":"prod_display_homepage","name":"MeridianPost.com — Homepage Billboard Takeover","channel":"display","delivery_type":"guaranteed","price":"$22.00 CPM fixed","matched":true},{"product_id":"prod_display_ros","name":"MeridianPost.com — Run-of-Site Display","channel":"display","delivery_type":"non_guaranteed","price":"$6.00 floor / p50 $8.50","matched":true},{"product_id":"prod_podcast_midroll","name":"Meridian Audio — Podcast Mid-roll","channel":"audio","delivery_type":"non_guaranteed","price":"$16.00 floor / p50 $19.00","matched":false}],"diagnostics":["prod_podcast_midroll excluded: channel 'audio' not in requested channels [ctv, display]"]}},"seq":17},{"actor":"buyer","ts":1781186557883,"lane":"buyer","phase":"evaluation","kind":"state","title":"Products scored","note":"Each product is scored on channel fit, delivery type vs role, price vs target, and targeting capability.","data":{"panel":"eval","data":{"rows":[{"product_id":"prod_ctv_primetime","name":"Meridian+ CTV — Primetime Streaming","channel":"ctv","delivery_type":"guaranteed","score":87,"reasons":["in-plan channel","guaranteed — locks primary reach","fixed $34 ≤ $35 target","metro geo targeting","signals allowed"],"verdict":"SELECTED"},{"product_id":"prod_display_ros","name":"MeridianPost.com — Run-of-Site Display","channel":"display","delivery_type":"non_guaranteed","score":85,"reasons":["in-plan channel","auction fits efficiency role","floor $6 ≤ target","p50 $8.5 ≤ target","metro geo targeting","signals allowed"],"verdict":"SELECTED"},{"product_id":"prod_ctv_ron","name":"Meridian+ CTV — Run of Network","channel":"ctv","delivery_type":"non_guaranteed","score":76,"reasons":["in-plan channel","non-guaranteed weak for primary reach","floor $18 ≤ target","p50 $22 ≤ target","metro geo targeting","signals allowed"],"verdict":"passed"},{"product_id":"prod_display_homepage","name":"MeridianPost.com — Homepage Billboard Takeover","channel":"display","delivery_type":"guaranteed","score":36,"reasons":["in-plan channel","guaranteed display is premium-priced for a support channel","fixed $22 > $12 target","min spend $15,000 exceeds channel allocation"],"verdict":"passed"}]}},"seq":18},{"actor":"buyer","ts":1781186557885,"lane":"buyer","phase":"evaluation","kind":"thought","title":"Selection & pricing strategy","note":"Selected 'Meridian+ CTV — Primetime Streaming' (guaranteed, $34 CPM fixed → $15,000 locks 441,176 impressions) and 'MeridianPost.com — Run-of-Site Display' (auction, floor $6, p50 $8.5). Opening display bid $7.00 — below p50 to test cheap reach; I'll raise it if pacing falls behind.","seq":19},{"actor":"buyer","ts":1781186557886,"lane":"wire","phase":"order","kind":"phase","title":"Phase 4 · Insertion order","note":"Buyer submits create_media_buy with two packages.","seq":20},{"actor":"buyer","ts":1781186557887,"lane":"wire","phase":"order","kind":"wire.request","direction":"buyer->seller","taskName":"create_media_buy","ref":"call_b427f19171","compact":false,"title":"→ create_media_buy","note":"The insertion order: products, budgets, flight, geo overlay, and a webhook for async completion.","data":{"method":"tools/call","params":{"name":"create_media_buy","arguments":{"brand":{"name":"Voltaic Cycles","domain":"voltaiccycles.example"},"po_number":"PO-VLT-2026-0611","start_time":"asap","end_time":"2026-06-25T14:02:37.886Z","packages":[{"product_id":"prod_ctv_primetime","pricing_option_id":"cpm_usd_fixed","format_ids":["video_30s_hosted"],"budget":15000,"pacing":"even","targeting_overlay":{"geo_metros":[{"system":"nielsen_dma","code":"602","name":"Chicago"},{"system":"nielsen_dma","code":"501","name":"New York"}],"frequency_cap":{"suppress":{"interval":30,"unit":"minutes"}}},"context":{"line_item":"ctv_primary"}},{"product_id":"prod_display_ros","pricing_option_id":"cpm_usd_auction","format_ids":["display_300x250","display_728x90"],"budget":10000,"bid_price":7,"pacing":"even","targeting_overlay":{"geo_metros":[{"system":"nielsen_dma","code":"602","name":"Chicago"},{"system":"nielsen_dma","code":"501","name":"New York"}],"frequency_cap":{"suppress":{"interval":30,"unit":"minutes"}}},"context":{"line_item":"display_support"}}],"webhook_url":"http://127.0.0.1:4002/webhooks/adcp","context":{"campaign_ref":"voltaic-ecoride-launch-2026"}}}},"seq":21},{"actor":"seller","ts":1781186557888,"lane":"seller","phase":"order","kind":"state","title":"Avails check","note":"Sales agent asked the ad server whether the requested inventory is actually available before committing.","data":{"panel":"orderdesk","data":{"stage":"avails","avails":[{"ok":true,"product_id":"prod_ctv_primetime","requested_impressions":441176,"available_impressions":4760000},{"ok":true,"product_id":"prod_display_ros","requested_impressions":null,"available_impressions":23800000}]}},"seq":22},{"actor":"buyer","ts":1781186557889,"lane":"wire","phase":"order","kind":"wire.response","direction":"seller->buyer","taskName":"create_media_buy","ref":"call_b427f19171","compact":false,"ms":2,"title":"← create_media_buy [submitted]","note":"Guaranteed inventory — insertion order pending sales approval. Track via tasks/get or wait for the webhook (≈4s in this demo).","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_16dc04998a","status":"submitted","message":"Guaranteed inventory — insertion order pending sales approval. Track via tasks/get or wait for the webhook (≈4s in this demo)."},"seq":23},{"actor":"seller","ts":1781186557888,"lane":"seller","phase":"approval","kind":"state","title":"Order desk: IO queued for approval","note":"Guaranteed inventory requires a human sign-off on the insertion order. Queued as task_16dc04998a (auto-approves in ~4s in this demo).","data":{"panel":"orderdesk","data":{"stage":"queued","task_id":"task_16dc04998a","po_number":"PO-VLT-2026-0611","total_budget":25000,"status":"submitted"}},"seq":24},{"actor":"buyer","ts":1781186557891,"lane":"wire","phase":"approval","kind":"phase","title":"Phase 5 · Async approval","note":"Guaranteed inventory needs a human sign-off — the task completes out-of-band.","seq":25},{"actor":"buyer","ts":1781186557892,"lane":"buyer","phase":"approval","kind":"state","title":"IO submitted","note":"Seller answered `submitted`: the task is now long-running. Buyer waits on its webhook and can poll tasks/get meanwhile.","data":{"panel":"buy","data":{"status":"submitted","task_id":"task_16dc04998a","po_number":"PO-VLT-2026-0611"}},"seq":26},{"actor":"buyer","ts":1781186557893,"lane":"buyer","phase":"approval","kind":"thought","title":"Waiting without blocking","note":"Seller said: \"Guaranteed inventory — insertion order pending sales approval. Track via tasks/get or wait for the webhook (≈4s in this demo).\" — I registered my webhook in the request, and I'll demonstrate one tasks/get poll while waiting.","seq":27},{"actor":"seller","ts":1781186559363,"lane":"seller","phase":"approval","kind":"state","title":"Order desk: under review","note":"A (simulated) sales planner is checking rate-card compliance and inventory holds.","data":{"panel":"orderdesk","data":{"stage":"reviewing","task_id":"task_16dc04998a","po_number":"PO-VLT-2026-0611","total_budget":25000,"status":"working"}},"seq":28},{"actor":"buyer","ts":1781186560001,"lane":"wire","phase":"approval","kind":"wire.request","direction":"buyer->seller","taskName":"tasks/get","ref":"call_3e25627394","compact":false,"title":"→ tasks/get","note":"Polling fallback: any long-running AdCP task can be checked with tasks/get.","data":{"method":"tasks/get","params":{"task_id":"task_16dc04998a"}},"seq":29},{"actor":"buyer","ts":1781186560005,"lane":"wire","phase":"approval","kind":"wire.response","direction":"seller->buyer","taskName":"tasks/get","ref":"call_3e25627394","compact":false,"ms":1,"title":"← tasks/get [working]","note":"Sales planner reviewing rates and availability","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_16dc04998a","status":"working","message":"Sales planner reviewing rates and availability"},"seq":30},{"actor":"seller","ts":1781186562091,"lane":"seller","phase":"order","kind":"state","title":"Ad server: inventory reserved","note":"Ad server created 2 line items for mb_096d98c85b and reserved inventory (status: pending_creatives).","data":{"panel":"adserver","data":{"simDay":0,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"pending_creatives","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":0,"spend":0,"goal_impressions":441176,"delivery_status":"reserved","creatives":0},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":7,"pacing":"even","paused":false,"impressions":0,"spend":0,"goal_impressions":null,"delivery_status":"reserved","creatives":0}]}]}},"seq":31},{"actor":"seller","ts":1781186562091,"lane":"seller","phase":"approval","kind":"state","title":"Order desk: IO approved ✔","note":"Order desk approved the insertion order. Media buy mb_096d98c85b created in the ad server (pending creatives). Notifying buyer via webhook.","data":{"panel":"orderdesk","data":{"stage":"approved","task_id":"task_16dc04998a","po_number":"PO-VLT-2026-0611","total_budget":25000,"status":"completed","media_buy_id":"mb_096d98c85b"}},"seq":32},{"actor":"buyer","ts":1781186562097,"lane":"buyer","phase":"approval","kind":"thought","title":"Webhook received & verified","note":"Seller pushed task_status_changed to my /webhooks/adcp endpoint with a valid signature — the insertion order is approved. This is how AdCP handles human-in-the-loop steps without blocking the agent.","seq":33},{"actor":"seller","ts":1781186562091,"lane":"wire","phase":"approval","kind":"wire.webhook","direction":"seller->buyer","taskName":"task_status_changed (webhook)","ref":"task_16dc04998a","title":"Webhook push: insertion order approved","note":"The seller proactively notifies the buyer that the async create_media_buy task completed — no polling needed.","data":{"webhook_url":"http://127.0.0.1:4002/webhooks/adcp","body":{"adcp_version":"3.0.15","notification_type":"task_status_changed","task_id":"task_16dc04998a","context_id":"ctx_e8880985e4","status":"completed","message":"Insertion order approved","result":{"media_buy_id":"mb_096d98c85b","media_buy_status":"pending_creatives","confirmed_at":"2026-06-11T14:02:42.090Z","creative_deadline":"2026-06-13T14:02:42.091Z","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","format_ids":["video_30s_hosted"],"budget":15000,"bid_price":null,"pricing_option_id":"cpm_usd_fixed","committed_impressions":441176},{"package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","format_ids":["display_300x250","display_728x90"],"budget":10000,"bid_price":7,"pricing_option_id":"cpm_usd_auction"}]}}},"seq":34},{"actor":"buyer","ts":1781186562102,"lane":"buyer","phase":"approval","kind":"state","title":"Media buy mb_096d98c85b confirmed","note":"Status: pending_creatives. Seller committed 441,176 guaranteed CTV impressions.","data":{"panel":"buy","data":{"status":"pending_creatives","media_buy_id":"mb_096d98c85b","po_number":"PO-VLT-2026-0611","creative_deadline":"2026-06-13T14:02:42.091Z","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","format_ids":["video_30s_hosted"],"budget":15000,"bid_price":null,"pricing_option_id":"cpm_usd_fixed","committed_impressions":441176,"role":"CTV primary"},{"package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","format_ids":["display_300x250","display_728x90"],"budget":10000,"bid_price":7,"pricing_option_id":"cpm_usd_auction","role":"Display support"}]}},"seq":35},{"actor":"buyer","ts":1781186562108,"lane":"wire","phase":"creatives","kind":"phase","title":"Phase 6 · Creatives","note":"Formats are fetched, assets synced, one gets rejected, the agent recovers.","seq":36},{"actor":"buyer","ts":1781186562110,"lane":"wire","phase":"creatives","kind":"wire.request","direction":"buyer->seller","taskName":"list_creative_formats","ref":"call_e1eb5a4a4a","compact":false,"title":"→ list_creative_formats","note":"What specs must my assets meet? (dimensions, duration, file types, click rules)","data":{"method":"tools/call","params":{"name":"list_creative_formats","arguments":{}}},"seq":37},{"actor":"seller","ts":1781186562112,"lane":"seller","phase":"creatives","kind":"thought","title":"Serving format specs","note":"Buyer asked for the creative format specs its assets must satisfy.","seq":38},{"actor":"buyer","ts":1781186562113,"lane":"wire","phase":"creatives","kind":"wire.response","direction":"seller->buyer","taskName":"list_creative_formats","ref":"call_e1eb5a4a4a","compact":false,"ms":2,"title":"← list_creative_formats [completed]","note":"5 formats available across CTV, display, and audio.","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_2d010e39fe","status":"completed","message":"5 formats available across CTV, display, and audio.","formats":[{"format_id":"video_30s_hosted","name":"Hosted Video — up to 30s","type":"video","description":"Full-episode-quality video for Meridian+ CTV pods. Publisher-hosted and transcoded.","requirements":{"duration_ms":{"min":6000,"max":30000},"mime_types":["video/mp4"],"codec":"h264","min_resolution":"1920x1080","max_file_mb":500,"audio":"required, -23 LUFS"},"assets_required":[{"asset_role":"video","asset_type":"video","required":true},{"asset_role":"thumbnail","asset_type":"image","required":false}]},{"format_id":"display_300x250","name":"Display — Medium Rectangle 300×250","type":"display","description":"Standard medium rectangle served across MeridianPost article pages.","requirements":{"dimensions":"300x250","mime_types":["image/png","image/jpeg","image/gif"],"max_file_kb":200,"click_url":"required, https only"},"assets_required":[{"asset_role":"image","asset_type":"image","required":true,"width":300,"height":250}]},{"format_id":"display_728x90","name":"Display — Leaderboard 728×90","type":"display","description":"Leaderboard above the fold on MeridianPost section fronts.","requirements":{"dimensions":"728x90","mime_types":["image/png","image/jpeg","image/gif"],"max_file_kb":200,"click_url":"required, https only"},"assets_required":[{"asset_role":"image","asset_type":"image","required":true,"width":728,"height":90}]},{"format_id":"display_970x250","name":"Display — Billboard 970×250","type":"display","description":"Homepage billboard, 100% share of voice while live.","requirements":{"dimensions":"970x250","mime_types":["image/png","image/jpeg"],"max_file_kb":350,"click_url":"required, https only"},"assets_required":[{"asset_role":"image","asset_type":"image","required":true,"width":970,"height":250}]},{"format_id":"audio_30s","name":"Audio — 30s Mid-roll","type":"audio","description":"Host-adjacent mid-roll across the Meridian Audio podcast network.","requirements":{"duration_ms":{"min":15000,"max":30000},"mime_types":["audio/mpeg","audio/mp4"],"loudness":"-16 LUFS"},"assets_required":[{"asset_role":"audio","asset_type":"audio","required":true}]}]},"seq":39},{"actor":"buyer","ts":1781186562116,"lane":"buyer","phase":"creatives","kind":"thought","title":"Library coverage check","note":"Campaign needs video_30s_hosted, display_300x250, display_728x90 — all present in seller spec list (5 formats offered). Library has matching assets for every slot.","seq":40},{"actor":"buyer","ts":1781186562117,"lane":"buyer","phase":"creatives","kind":"state","title":"Syncing 3 creatives","data":{"panel":"creatives","data":{"library":[{"creative_id":"cr_ecoride_ctv_30","name":"EcoRide One — 'City Mornings' :30","format_id":"video_30s_hosted","status":"syncing"},{"creative_id":"cr_ecoride_300x250_claims","name":"EcoRide One — '#1 Doctor-Recommended E-Bike' 300×250","format_id":"display_300x250","status":"syncing"},{"creative_id":"cr_ecoride_300x250_happy","name":"EcoRide One — 'Commute Electric, Arrive Happy' 300×250","format_id":"display_300x250","status":"in_library"},{"creative_id":"cr_ecoride_728x90","name":"EcoRide One — 'Beat the Bus' 728×90","format_id":"display_728x90","status":"syncing"}]}},"seq":41},{"actor":"buyer","ts":1781186562118,"lane":"wire","phase":"creatives","kind":"wire.request","direction":"buyer->seller","taskName":"sync_creatives","ref":"call_41774fb438","compact":false,"title":"→ sync_creatives","note":"Assets + assignments travel together; the seller runs policy review inline.","data":{"method":"tools/call","params":{"name":"sync_creatives","arguments":{"creatives":[{"creative_id":"cr_ecoride_ctv_30","name":"EcoRide One — 'City Mornings' :30","format_id":"video_30s_hosted","copy_text":"Skip traffic. Skip the gym guilt. EcoRide One — your commute, electrified.","assets":{"video":{"asset_type":"video","url":"https://cdn.voltaiccycles.example/ecoride/city-mornings-30s.mp4","width":1920,"height":1080,"duration_ms":29500,"mime_type":"video/mp4"},"thumbnail":{"asset_type":"image","url":"https://cdn.voltaiccycles.example/ecoride/city-mornings-thumb.jpg","width":1920,"height":1080}}},{"creative_id":"cr_ecoride_300x250_claims","name":"EcoRide One — '#1 Doctor-Recommended E-Bike' 300×250","format_id":"display_300x250","copy_text":"The #1 doctor-recommended e-bike. Commute electric.","click_url":"https://voltaiccycles.example/ecoride?utm_campaign=launch","assets":{"image":{"asset_type":"image","url":"https://cdn.voltaiccycles.example/ecoride/banner-claims-300x250.png","width":300,"height":250,"file_kb":84}}},{"creative_id":"cr_ecoride_728x90","name":"EcoRide One — 'Beat the Bus' 728×90","format_id":"display_728x90","copy_text":"Beat the bus every morning. EcoRide One.","click_url":"https://voltaiccycles.example/ecoride?utm_campaign=launch","assets":{"image":{"asset_type":"image","url":"https://cdn.voltaiccycles.example/ecoride/banner-bus-728x90.png","width":728,"height":90,"file_kb":62}}}],"assignments":[{"creative_id":"cr_ecoride_ctv_30","media_buy_id":"mb_096d98c85b","package_id":"pkg_8425608db7"},{"creative_id":"cr_ecoride_300x250_claims","media_buy_id":"mb_096d98c85b","package_id":"pkg_8b4adb5b94"},{"creative_id":"cr_ecoride_728x90","media_buy_id":"mb_096d98c85b","package_id":"pkg_8b4adb5b94"}]}}},"seq":42},{"actor":"seller","ts":1781186562124,"lane":"seller","phase":"creatives","kind":"state","title":"Creative review: cr_ecoride_ctv_30 → approved","note":"'EcoRide One — 'City Mornings' :30' passed all 3 policy checks.","data":{"panel":"review","data":{"creative_id":"cr_ecoride_ctv_30","name":"EcoRide One — 'City Mornings' :30","format_id":"video_30s_hosted","status":"approved","checks":[{"check":"format","pass":true,"detail":"Format 'video_30s_hosted' recognized"},{"check":"duration","pass":true,"detail":"29500ms within 30000ms cap"},{"check":"content_policy","pass":true,"detail":"No restricted claims detected"}],"rejection":null}},"seq":43},{"actor":"buyer","ts":1781186562125,"lane":"wire","phase":"creatives","kind":"wire.response","direction":"seller->buyer","taskName":"sync_creatives","ref":"call_41774fb438","compact":false,"ms":3,"title":"← sync_creatives [completed]","note":"2 approved, 1 rejected. See rejection details — fix and re-sync. Media buy is now ACTIVE.","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_0f55864e02","status":"completed","message":"2 approved, 1 rejected. See rejection details — fix and re-sync. Media buy is now ACTIVE.","creatives":[{"creative_id":"cr_ecoride_ctv_30","name":"EcoRide One — 'City Mornings' :30","format_id":"video_30s_hosted","action":"created","status":"approved"},{"creative_id":"cr_ecoride_300x250_claims","name":"EcoRide One — '#1 Doctor-Recommended E-Bike' 300×250","format_id":"display_300x250","action":"created","status":"rejected","rejection":{"code":"UNSUBSTANTIATED_RANKING","message":"Copy contains \"#1\" — unsubstantiated ranking requires substantiation on file; Copy contains \"Doctor-Recommended\" — unsubstantiated endorsement requires substantiation on file","suggestion":"Remove the claim or provide a substantiation_url, then re-sync the creative."}},{"creative_id":"cr_ecoride_728x90","name":"EcoRide One — 'Beat the Bus' 728×90","format_id":"display_728x90","action":"created","status":"approved"}],"assignments_processed":[{"creative_id":"cr_ecoride_ctv_30","media_buy_id":"mb_096d98c85b","package_id":"pkg_8425608db7"},{"creative_id":"cr_ecoride_728x90","media_buy_id":"mb_096d98c85b","package_id":"pkg_8b4adb5b94"}],"media_buy_status":"active"},"seq":44},{"actor":"seller","ts":1781186562124,"lane":"seller","phase":"creatives","kind":"state","title":"Creative review: cr_ecoride_300x250_claims → rejected","note":"'EcoRide One — '#1 Doctor-Recommended E-Bike' 300×250' rejected — UNSUBSTANTIATED_RANKING: Copy contains \"#1\" — unsubstantiated ranking requires substantiation on file; Copy contains \"Doctor-Recommended\" — unsubstantiated endorsement requires substantiation on file","data":{"panel":"review","data":{"creative_id":"cr_ecoride_300x250_claims","name":"EcoRide One — '#1 Doctor-Recommended E-Bike' 300×250","format_id":"display_300x250","status":"rejected","checks":[{"check":"format","pass":true,"detail":"Format 'display_300x250' recognized"},{"check":"dimensions","pass":true,"detail":"'image' matches 300×250"},{"check":"click_url","pass":true,"detail":"Secure clickthrough present"},{"check":"content_policy","pass":false,"detail":"Copy contains \"#1\" — unsubstantiated ranking requires substantiation on file"},{"check":"content_policy","pass":false,"detail":"Copy contains \"Doctor-Recommended\" — unsubstantiated endorsement requires substantiation on file"}],"rejection":{"code":"UNSUBSTANTIATED_RANKING","message":"Copy contains \"#1\" — unsubstantiated ranking requires substantiation on file; Copy contains \"Doctor-Recommended\" — unsubstantiated endorsement requires substantiation on file","suggestion":"Remove the claim or provide a substantiation_url, then re-sync the creative."}}},"seq":45},{"actor":"buyer","ts":1781186562127,"lane":"buyer","phase":"creatives","kind":"state","title":"Review: 2 approved, 1 rejected","data":{"panel":"creatives","data":{"library":[{"creative_id":"cr_ecoride_ctv_30","name":"EcoRide One — 'City Mornings' :30","format_id":"video_30s_hosted","status":"approved","rejection":null},{"creative_id":"cr_ecoride_300x250_claims","name":"EcoRide One — '#1 Doctor-Recommended E-Bike' 300×250","format_id":"display_300x250","status":"rejected","rejection":{"code":"UNSUBSTANTIATED_RANKING","message":"Copy contains \"#1\" — unsubstantiated ranking requires substantiation on file; Copy contains \"Doctor-Recommended\" — unsubstantiated endorsement requires substantiation on file","suggestion":"Remove the claim or provide a substantiation_url, then re-sync the creative."}},{"creative_id":"cr_ecoride_300x250_happy","name":"EcoRide One — 'Commute Electric, Arrive Happy' 300×250","format_id":"display_300x250","status":"in_library","rejection":null},{"creative_id":"cr_ecoride_728x90","name":"EcoRide One — 'Beat the Bus' 728×90","format_id":"display_728x90","status":"approved","rejection":null}]}},"seq":46},{"actor":"seller","ts":1781186562124,"lane":"seller","phase":"creatives","kind":"state","title":"Creative review: cr_ecoride_728x90 → approved","note":"'EcoRide One — 'Beat the Bus' 728×90' passed all 4 policy checks.","data":{"panel":"review","data":{"creative_id":"cr_ecoride_728x90","name":"EcoRide One — 'Beat the Bus' 728×90","format_id":"display_728x90","status":"approved","checks":[{"check":"format","pass":true,"detail":"Format 'display_728x90' recognized"},{"check":"dimensions","pass":true,"detail":"'image' matches 728×90"},{"check":"click_url","pass":true,"detail":"Secure clickthrough present"},{"check":"content_policy","pass":true,"detail":"No restricted claims detected"}],"rejection":null}},"seq":47},{"actor":"buyer","ts":1781186562139,"lane":"buyer","phase":"creatives","kind":"thought","title":"Recovering from rejection: cr_ecoride_300x250_claims","note":"Seller rejected it (UNSUBSTANTIATED_RANKING: \"Copy contains \"#1\" — unsubstantiated ranking requires substantiation on file; Copy contains \"Doctor-Recommended\" — unsubstantiated endorsement requires substantiation on file\"). Suggestion: \"Remove the claim or provide a substantiation_url, then re-sync the creative.\" → swapping in compliant alternative 'EcoRide One — 'Commute Electric, Arrive Happy' 300×250' from the library and re-syncing. No human needed.","seq":48},{"actor":"seller","ts":1781186562124,"lane":"seller","phase":"delivery","kind":"state","title":"Media buy mb_096d98c85b ACTIVATED","note":"Every package now has an approved creative — the ad server flipped the buy to active and the flight clock started.","data":{"panel":"adserver","data":{"simDay":0,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":0,"spend":0,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":7,"pacing":"even","paused":false,"impressions":0,"spend":0,"goal_impressions":null,"delivery_status":"delivering","creatives":1}]}]}},"seq":49},{"actor":"buyer","ts":1781186562143,"lane":"wire","phase":"creatives","kind":"wire.request","direction":"buyer->seller","taskName":"sync_creatives","ref":"call_943a9dd87e","compact":false,"title":"→ sync_creatives","note":"Second sync: only the replacement creative — sync_creatives is an upsert.","data":{"method":"tools/call","params":{"name":"sync_creatives","arguments":{"creatives":[{"creative_id":"cr_ecoride_300x250_happy","name":"EcoRide One — 'Commute Electric, Arrive Happy' 300×250","format_id":"display_300x250","copy_text":"Commute electric. Arrive happy. EcoRide One, from $1,799.","click_url":"https://voltaiccycles.example/ecoride?utm_campaign=launch","assets":{"image":{"asset_type":"image","url":"https://cdn.voltaiccycles.example/ecoride/banner-happy-300x250.png","width":300,"height":250,"file_kb":91}}}],"assignments":[{"creative_id":"cr_ecoride_300x250_happy","media_buy_id":"mb_096d98c85b","package_id":"pkg_8b4adb5b94"}]}}},"seq":50},{"actor":"seller","ts":1781186562146,"lane":"seller","phase":"creatives","kind":"state","title":"Creative review: cr_ecoride_300x250_happy → approved","note":"'EcoRide One — 'Commute Electric, Arrive Happy' 300×250' passed all 4 policy checks.","data":{"panel":"review","data":{"creative_id":"cr_ecoride_300x250_happy","name":"EcoRide One — 'Commute Electric, Arrive Happy' 300×250","format_id":"display_300x250","status":"approved","checks":[{"check":"format","pass":true,"detail":"Format 'display_300x250' recognized"},{"check":"dimensions","pass":true,"detail":"'image' matches 300×250"},{"check":"click_url","pass":true,"detail":"Secure clickthrough present"},{"check":"content_policy","pass":true,"detail":"No restricted claims detected"}],"rejection":null}},"seq":51},{"actor":"buyer","ts":1781186562146,"lane":"wire","phase":"creatives","kind":"wire.response","direction":"seller->buyer","taskName":"sync_creatives","ref":"call_943a9dd87e","compact":false,"ms":1,"title":"← sync_creatives [completed]","note":"1 approved, 0 rejected. Media buy is now ACTIVE.","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_025105b530","status":"completed","message":"1 approved, 0 rejected. Media buy is now ACTIVE.","creatives":[{"creative_id":"cr_ecoride_300x250_happy","name":"EcoRide One — 'Commute Electric, Arrive Happy' 300×250","format_id":"display_300x250","action":"created","status":"approved"}],"assignments_processed":[{"creative_id":"cr_ecoride_300x250_happy","media_buy_id":"mb_096d98c85b","package_id":"pkg_8b4adb5b94"}],"media_buy_status":"active"},"seq":52},{"actor":"buyer","ts":1781186562148,"lane":"buyer","phase":"creatives","kind":"state","title":"Replacement 'cr_ecoride_300x250_happy' approved","note":"Every package now has an approved creative — the media buy went ACTIVE.","data":{"panel":"creatives","data":{"library":[{"creative_id":"cr_ecoride_ctv_30","name":"EcoRide One — 'City Mornings' :30","format_id":"video_30s_hosted","status":"approved","rejection":null},{"creative_id":"cr_ecoride_300x250_claims","name":"EcoRide One — '#1 Doctor-Recommended E-Bike' 300×250","format_id":"display_300x250","status":"rejected","rejection":{"code":"UNSUBSTANTIATED_RANKING","message":"Copy contains \"#1\" — unsubstantiated ranking requires substantiation on file; Copy contains \"Doctor-Recommended\" — unsubstantiated endorsement requires substantiation on file","suggestion":"Remove the claim or provide a substantiation_url, then re-sync the creative."}},{"creative_id":"cr_ecoride_300x250_happy","name":"EcoRide One — 'Commute Electric, Arrive Happy' 300×250","format_id":"display_300x250","status":"approved","rejection":null},{"creative_id":"cr_ecoride_728x90","name":"EcoRide One — 'Beat the Bus' 728×90","format_id":"display_728x90","status":"approved","rejection":null}]}},"seq":53},{"actor":"buyer","ts":1781186562154,"lane":"buyer","phase":"creatives","kind":"state","title":"Media buy ACTIVE","note":"Flight begins — the simulated clock now ticks one flight day per second.","data":{"panel":"buy","data":{"status":"active","media_buy_id":"mb_096d98c85b","po_number":"PO-VLT-2026-0611","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","format_ids":["video_30s_hosted"],"budget":15000,"bid_price":null,"pricing_option_id":"cpm_usd_fixed","committed_impressions":441176},{"package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","format_ids":["display_300x250","display_728x90"],"budget":10000,"bid_price":7,"pricing_option_id":"cpm_usd_auction"}]}},"seq":54},{"actor":"buyer","ts":1781186562156,"lane":"wire","phase":"delivery","kind":"phase","title":"Phase 7 · Delivery","note":"Buyer polls get_media_buy_delivery and watches pacing per package.","seq":55},{"actor":"seller","ts":1781186563229,"lane":"seller","phase":"delivery","kind":"state","simDay":1,"title":"Ad server: day 1 of 14","note":"Ad server served ~66,474 impressions across active line items on simulated day 1.","data":{"panel":"adserver","data":{"simDay":1,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":30717,"spend":1044.38,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":7,"pacing":"even","paused":false,"impressions":35757,"spend":234.21,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":56},{"actor":"seller","ts":1781186564333,"lane":"seller","phase":"delivery","kind":"state","simDay":2,"title":"Ad server: day 2 of 14","note":"Ad server served ~69,383 impressions across active line items on simulated day 2.","data":{"panel":"adserver","data":{"simDay":2,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":63012,"spend":2142.41,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":7,"pacing":"even","paused":false,"impressions":72845,"spend":477.14,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":57},{"actor":"buyer","ts":1781186564368,"lane":"wire","phase":"delivery","kind":"wire.request","direction":"buyer->seller","taskName":"get_media_buy_delivery","ref":"call_50f12f3efb","compact":true,"title":"→ get_media_buy_delivery","note":"Routine delivery poll (every ~2 flight days here; hourly/daily in production).","data":{"method":"tools/call","params":{"name":"get_media_buy_delivery","arguments":{"media_buy_ids":["mb_096d98c85b"]}}},"seq":58},{"actor":"seller","ts":1781186564375,"lane":"seller","phase":"delivery","kind":"state","title":"Reporting: delivery snapshot served","note":"Reporting system aggregated 1 media buy(s): 135,857 impressions, $2,619.55 spend to date.","data":{"panel":"reporting","data":{"aggregated_totals":{"impressions":135857,"spend":2619.55,"clicks":88,"completed_views":57971},"media_buy_count":1,"sim_day":2,"flight_days":14}},"seq":59},{"actor":"buyer","ts":1781186564377,"lane":"wire","phase":"delivery","kind":"wire.response","direction":"seller->buyer","taskName":"get_media_buy_delivery","ref":"call_50f12f3efb","compact":true,"ms":7,"title":"← get_media_buy_delivery [completed]","note":"","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_c07e8c8a7b","status":"completed","message":null,"currency":"USD","aggregated_totals":{"impressions":135857,"spend":2619.55,"clicks":88,"completed_views":57971,"media_buy_count":1},"media_buy_deliveries":[{"media_buy_id":"mb_096d98c85b","status":"active","is_final":false,"totals":{"impressions":135857,"spend":2619.55,"clicks":88,"completed_views":57971,"ctr":0.06480000000000001},"by_package":[{"package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":63012,"spend":2142.41,"clicks":0,"completed_views":57971,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":72845,"spend":477.14,"clicks":88,"completed_views":0,"ctr":0.1208,"delivery_status":"delivering","paused":false,"pacing_index":0.33,"pricing_model":"cpm","rate":7,"effective_cpm":6.55,"budget":10000,"currency":"USD"}],"daily_breakdown":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45}],"days_elapsed":2,"flight_days":14}]},"seq":60},{"actor":"buyer","ts":1781186564382,"lane":"buyer","phase":"delivery","kind":"state","title":"Day 2/14: 135,857 imps, $2,619.55","data":{"panel":"monitor","data":{"sim_day":2,"flight_days":14,"totals":{"impressions":135857,"spend":2619.55,"clicks":88,"completed_views":57971,"ctr":0.06480000000000001},"status":"active","packages":[{"role":"CTV primary","package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":63012,"spend":2142.41,"clicks":0,"completed_views":57971,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"role":"Display support","package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":72845,"spend":477.14,"clicks":88,"completed_views":0,"ctr":0.1208,"delivery_status":"delivering","paused":false,"pacing_index":0.33,"pricing_model":"cpm","rate":7,"effective_cpm":6.55,"budget":10000,"currency":"USD"}],"daily":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45}]}},"seq":61},{"actor":"buyer","ts":1781186564385,"lane":"buyer","phase":"delivery","kind":"thought","title":"First delivery read","note":"CTV pacing 1.00 — guaranteed line is on track. Display pacing 0.33 — my $7.00 bid is winning too few auctions. Early-flight noise is normal; monitoring one more cycle before intervening.","seq":62},{"actor":"seller","ts":1781186565435,"lane":"seller","phase":"delivery","kind":"state","simDay":3,"title":"Ad server: day 3 of 14","note":"Ad server served ~67,656 impressions across active line items on simulated day 3.","data":{"panel":"adserver","data":{"simDay":3,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":94350,"spend":3207.9,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":7,"pacing":"even","paused":false,"impressions":109163,"spend":715.02,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":63},{"actor":"seller","ts":1781186566545,"lane":"seller","phase":"delivery","kind":"state","simDay":4,"title":"Ad server: day 4 of 14","note":"Ad server served ~68,389 impressions across active line items on simulated day 4.","data":{"panel":"adserver","data":{"simDay":4,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":125930,"spend":4281.62,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":7,"pacing":"even","paused":false,"impressions":145972,"spend":956.12,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":64},{"actor":"buyer","ts":1781186566590,"lane":"wire","phase":"delivery","kind":"wire.request","direction":"buyer->seller","taskName":"get_media_buy_delivery","ref":"call_49d96627d4","compact":true,"title":"→ get_media_buy_delivery","note":"Routine delivery poll (every ~2 flight days here; hourly/daily in production).","data":{"method":"tools/call","params":{"name":"get_media_buy_delivery","arguments":{"media_buy_ids":["mb_096d98c85b"]}}},"seq":65},{"actor":"seller","ts":1781186566594,"lane":"seller","phase":"delivery","kind":"state","title":"Reporting: delivery snapshot served","note":"Reporting system aggregated 1 media buy(s): 271,902 impressions, $5,237.74 spend to date.","data":{"panel":"reporting","data":{"aggregated_totals":{"impressions":271902,"spend":5237.74,"clicks":176,"completed_views":115856},"media_buy_count":1,"sim_day":4,"flight_days":14}},"seq":66},{"actor":"buyer","ts":1781186566597,"lane":"wire","phase":"delivery","kind":"wire.response","direction":"seller->buyer","taskName":"get_media_buy_delivery","ref":"call_49d96627d4","compact":true,"ms":5,"title":"← get_media_buy_delivery [completed]","note":"","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_d4a6edc245","status":"completed","message":null,"currency":"USD","aggregated_totals":{"impressions":271902,"spend":5237.74,"clicks":176,"completed_views":115856,"media_buy_count":1},"media_buy_deliveries":[{"media_buy_id":"mb_096d98c85b","status":"active","is_final":false,"totals":{"impressions":271902,"spend":5237.74,"clicks":176,"completed_views":115856,"ctr":0.0647},"by_package":[{"package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":125930,"spend":4281.62,"clicks":0,"completed_views":115856,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":145972,"spend":956.12,"clicks":176,"completed_views":0,"ctr":0.1206,"delivery_status":"delivering","paused":false,"pacing_index":0.33,"pricing_model":"cpm","rate":7,"effective_cpm":6.55,"budget":10000,"currency":"USD"}],"daily_breakdown":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44}],"days_elapsed":4,"flight_days":14}]},"seq":67},{"actor":"buyer","ts":1781186566601,"lane":"buyer","phase":"delivery","kind":"state","title":"Day 4/14: 271,902 imps, $5,237.74","data":{"panel":"monitor","data":{"sim_day":4,"flight_days":14,"totals":{"impressions":271902,"spend":5237.74,"clicks":176,"completed_views":115856,"ctr":0.0647},"status":"active","packages":[{"role":"CTV primary","package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":125930,"spend":4281.62,"clicks":0,"completed_views":115856,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"role":"Display support","package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":145972,"spend":956.12,"clicks":176,"completed_views":0,"ctr":0.1206,"delivery_status":"delivering","paused":false,"pacing_index":0.33,"pricing_model":"cpm","rate":7,"effective_cpm":6.55,"budget":10000,"currency":"USD"}],"daily":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44}]}},"seq":68},{"actor":"seller","ts":1781186567659,"lane":"seller","phase":"delivery","kind":"state","simDay":5,"title":"Ad server: day 5 of 14","note":"Ad server served ~68,419 impressions across active line items on simulated day 5.","data":{"panel":"adserver","data":{"simDay":5,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":157554,"spend":5356.84,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":7,"pacing":"even","paused":false,"impressions":182767,"spend":1197.13,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":69},{"actor":"seller","ts":1781186568764,"lane":"seller","phase":"delivery","kind":"state","simDay":6,"title":"Ad server: day 6 of 14","note":"Ad server served ~67,676 impressions across active line items on simulated day 6.","data":{"panel":"adserver","data":{"simDay":6,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":1,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":189471,"spend":6442.02,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":7,"pacing":"even","paused":false,"impressions":218526,"spend":1431.35,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":70},{"actor":"buyer","ts":1781186568819,"lane":"wire","phase":"delivery","kind":"wire.request","direction":"buyer->seller","taskName":"get_media_buy_delivery","ref":"call_30cf70591c","compact":true,"title":"→ get_media_buy_delivery","note":"Routine delivery poll (every ~2 flight days here; hourly/daily in production).","data":{"method":"tools/call","params":{"name":"get_media_buy_delivery","arguments":{"media_buy_ids":["mb_096d98c85b"]}}},"seq":71},{"actor":"seller","ts":1781186568826,"lane":"seller","phase":"delivery","kind":"state","title":"Reporting: delivery snapshot served","note":"Reporting system aggregated 1 media buy(s): 407,997 impressions, $7,873.37 spend to date.","data":{"panel":"reporting","data":{"aggregated_totals":{"impressions":407997,"spend":7873.37,"clicks":263,"completed_views":174314},"media_buy_count":1,"sim_day":6,"flight_days":14}},"seq":72},{"actor":"buyer","ts":1781186568829,"lane":"wire","phase":"delivery","kind":"wire.response","direction":"seller->buyer","taskName":"get_media_buy_delivery","ref":"call_30cf70591c","compact":true,"ms":6,"title":"← get_media_buy_delivery [completed]","note":"","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_c5c05eac5b","status":"completed","message":null,"currency":"USD","aggregated_totals":{"impressions":407997,"spend":7873.37,"clicks":263,"completed_views":174314,"media_buy_count":1},"media_buy_deliveries":[{"media_buy_id":"mb_096d98c85b","status":"active","is_final":false,"totals":{"impressions":407997,"spend":7873.37,"clicks":263,"completed_views":174314,"ctr":0.0645},"by_package":[{"package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":189471,"spend":6442.02,"clicks":0,"completed_views":174314,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":218526,"spend":1431.35,"clicks":263,"completed_views":0,"ctr":0.1204,"delivery_status":"delivering","paused":false,"pacing_index":0.33,"pricing_model":"cpm","rate":7,"effective_cpm":6.55,"budget":10000,"currency":"USD"}],"daily_breakdown":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44},{"day":5,"impressions":68419,"spend":1316.23,"clicks":44},{"day":6,"impressions":67676,"spend":1319.4,"clicks":43}],"days_elapsed":6,"flight_days":14}]},"seq":73},{"actor":"buyer","ts":1781186568835,"lane":"buyer","phase":"delivery","kind":"state","title":"Day 6/14: 407,997 imps, $7,873.37","data":{"panel":"monitor","data":{"sim_day":6,"flight_days":14,"totals":{"impressions":407997,"spend":7873.37,"clicks":263,"completed_views":174314,"ctr":0.0645},"status":"active","packages":[{"role":"CTV primary","package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":189471,"spend":6442.02,"clicks":0,"completed_views":174314,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"role":"Display support","package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":218526,"spend":1431.35,"clicks":263,"completed_views":0,"ctr":0.1204,"delivery_status":"delivering","paused":false,"pacing_index":0.33,"pricing_model":"cpm","rate":7,"effective_cpm":6.55,"budget":10000,"currency":"USD"}],"daily":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44},{"day":5,"impressions":68419,"spend":1316.23,"clicks":44},{"day":6,"impressions":67676,"spend":1319.4,"clicks":43}]}},"seq":74},{"actor":"buyer","ts":1781186568839,"lane":"wire","phase":"optimization","kind":"phase","title":"Phase 8 · Optimization","note":"Underdelivery detected — buyer adjusts bid and pacing mid-flight.","seq":75},{"actor":"buyer","ts":1781186568842,"lane":"buyer","phase":"optimization","kind":"thought","title":"Intervention decision","note":"Day 6: display has spent $1,431.35 of $10,000 (pacing 0.33 — far behind). Diagnosis: bid $7.00 sits under the $8.50 p50, so win rate is low. Action: raise bid to $9.50 (above p50, under p75 $10.20) and switch pacing to 'asap' to recover the gap. CTV is guaranteed and untouched.","seq":76},{"actor":"buyer","ts":1781186568843,"lane":"buyer","phase":"optimization","kind":"state","title":"Optimizer engaged","data":{"panel":"optimizer","data":{"decisions":[{"day":6,"finding":"Display pacing 0.33 (spent $1,431.35/$10,000)","diagnosis":"Bid $7.00 < p50 $8.50 → low auction win rate","action":"update_media_buy: bid → $9.50, pacing → asap"}]}},"seq":77},{"actor":"buyer","ts":1781186568843,"lane":"wire","phase":"optimization","kind":"wire.request","direction":"buyer->seller","taskName":"update_media_buy","ref":"call_0ff8cb76af","compact":false,"title":"→ update_media_buy","note":"Mid-flight change — the seller applies it to live line items in its ad server.","data":{"method":"tools/call","params":{"name":"update_media_buy","arguments":{"media_buy_id":"mb_096d98c85b","revision":1,"packages":[{"package_id":"pkg_8b4adb5b94","bid_price":9.5,"pacing":"asap"}]}}},"seq":78},{"actor":"seller","ts":1781186568845,"lane":"seller","phase":"optimization","kind":"state","title":"Ad server: line items updated","note":"Buyer optimization applied in the ad server — pkg_8b4adb5b94: bid $7 → $9.5, pacing even → asap. Takes effect next simulated day.","data":{"panel":"adserver","data":{"simDay":6,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":2,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":189471,"spend":6442.02,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":9.5,"pacing":"asap","paused":false,"impressions":218526,"spend":1431.35,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":79},{"actor":"buyer","ts":1781186568846,"lane":"wire","phase":"optimization","kind":"wire.response","direction":"seller->buyer","taskName":"update_media_buy","ref":"call_0ff8cb76af","compact":false,"ms":2,"title":"← update_media_buy [completed]","note":"Update applied (revision 2). pkg_8b4adb5b94: bid $7 → $9.5, pacing even → asap","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_56da5bfd68","status":"completed","message":"Update applied (revision 2). pkg_8b4adb5b94: bid $7 → $9.5, pacing even → asap","media_buy_id":"mb_096d98c85b","media_buy_status":"active","revision":2,"packages_updated":[{"package_id":"pkg_8b4adb5b94","before":{"bid_price":7,"budget":10000,"pacing":"even","paused":false},"after":{"bid_price":9.5,"budget":10000,"pacing":"asap","paused":false}}]},"seq":80},{"actor":"buyer","ts":1781186568848,"lane":"buyer","phase":"optimization","kind":"thought","title":"Optimization applied","note":"Seller confirmed revision 2. Expecting win rate ≈4× higher; display should recover within a few days.","seq":81},{"actor":"seller","ts":1781186569872,"lane":"seller","phase":"delivery","kind":"state","simDay":7,"title":"Ad server: day 7 of 14","note":"Ad server served ~203,196 impressions across active line items on simulated day 7.","data":{"panel":"adserver","data":{"simDay":7,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":2,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":220870,"spend":7509.59,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":9.5,"pacing":"asap","paused":false,"impressions":390323,"spend":2793.7,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":82},{"actor":"seller","ts":1781186570981,"lane":"seller","phase":"delivery","kind":"state","simDay":8,"title":"Ad server: day 8 of 14","note":"Ad server served ~208,145 impressions across active line items on simulated day 8.","data":{"panel":"adserver","data":{"simDay":8,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":2,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":251633,"spend":8555.53,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":9.5,"pacing":"asap","paused":false,"impressions":567705,"spend":4200.34,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":83},{"actor":"buyer","ts":1781186571058,"lane":"wire","phase":"optimization","kind":"wire.request","direction":"buyer->seller","taskName":"get_media_buy_delivery","ref":"call_1ede49e025","compact":true,"title":"→ get_media_buy_delivery","note":"Routine delivery poll (every ~2 flight days here; hourly/daily in production).","data":{"method":"tools/call","params":{"name":"get_media_buy_delivery","arguments":{"media_buy_ids":["mb_096d98c85b"]}}},"seq":84},{"actor":"seller","ts":1781186571064,"lane":"seller","phase":"delivery","kind":"state","title":"Reporting: delivery snapshot served","note":"Reporting system aggregated 1 media buy(s): 819,338 impressions, $12,755.87 spend to date.","data":{"panel":"reporting","data":{"aggregated_totals":{"impressions":819338,"spend":12755.87,"clicks":682,"completed_views":231503},"media_buy_count":1,"sim_day":8,"flight_days":14}},"seq":85},{"actor":"buyer","ts":1781186571067,"lane":"wire","phase":"optimization","kind":"wire.response","direction":"seller->buyer","taskName":"get_media_buy_delivery","ref":"call_1ede49e025","compact":true,"ms":5,"title":"← get_media_buy_delivery [completed]","note":"","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_2d566e5387","status":"completed","message":null,"currency":"USD","aggregated_totals":{"impressions":819338,"spend":12755.87,"clicks":682,"completed_views":231503,"media_buy_count":1},"media_buy_deliveries":[{"media_buy_id":"mb_096d98c85b","status":"active","is_final":false,"totals":{"impressions":819338,"spend":12755.87,"clicks":682,"completed_views":231503,"ctr":0.0832},"by_package":[{"package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":251633,"spend":8555.53,"clicks":0,"completed_views":231503,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":567705,"spend":4200.34,"clicks":682,"completed_views":0,"ctr":0.1201,"delivery_status":"delivering","paused":false,"pacing_index":0.74,"pricing_model":"cpm","rate":9.5,"effective_cpm":7.4,"budget":10000,"currency":"USD"}],"daily_breakdown":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44},{"day":5,"impressions":68419,"spend":1316.23,"clicks":44},{"day":6,"impressions":67676,"spend":1319.4,"clicks":43},{"day":7,"impressions":203196,"spend":2429.92,"clicks":206},{"day":8,"impressions":208145,"spend":2452.58,"clicks":213}],"days_elapsed":8,"flight_days":14}]},"seq":86},{"actor":"buyer","ts":1781186571071,"lane":"buyer","phase":"delivery","kind":"state","title":"Day 8/14: 819,338 imps, $12,755.87","data":{"panel":"monitor","data":{"sim_day":8,"flight_days":14,"totals":{"impressions":819338,"spend":12755.87,"clicks":682,"completed_views":231503,"ctr":0.0832},"status":"active","packages":[{"role":"CTV primary","package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":251633,"spend":8555.53,"clicks":0,"completed_views":231503,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"role":"Display support","package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":567705,"spend":4200.34,"clicks":682,"completed_views":0,"ctr":0.1201,"delivery_status":"delivering","paused":false,"pacing_index":0.74,"pricing_model":"cpm","rate":9.5,"effective_cpm":7.4,"budget":10000,"currency":"USD"}],"daily":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44},{"day":5,"impressions":68419,"spend":1316.23,"clicks":44},{"day":6,"impressions":67676,"spend":1319.4,"clicks":43},{"day":7,"impressions":203196,"spend":2429.92,"clicks":206},{"day":8,"impressions":208145,"spend":2452.58,"clicks":213}]}},"seq":87},{"actor":"seller","ts":1781186572082,"lane":"seller","phase":"delivery","kind":"state","simDay":9,"title":"Ad server: day 9 of 14","note":"Ad server served ~210,858 impressions across active line items on simulated day 9.","data":{"panel":"adserver","data":{"simDay":9,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":2,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":283310,"spend":9632.55,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":9.5,"pacing":"asap","paused":false,"impressions":746886,"spend":5621.25,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":88},{"actor":"seller","ts":1781186573194,"lane":"seller","phase":"delivery","kind":"state","simDay":10,"title":"Ad server: day 10 of 14","note":"Ad server served ~199,348 impressions across active line items on simulated day 10.","data":{"panel":"adserver","data":{"simDay":10,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":2,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":315153,"spend":10715.21,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":9.5,"pacing":"asap","paused":false,"impressions":914391,"spend":6949.56,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":89},{"actor":"buyer","ts":1781186573279,"lane":"wire","phase":"optimization","kind":"wire.request","direction":"buyer->seller","taskName":"get_media_buy_delivery","ref":"call_08c289c3af","compact":true,"title":"→ get_media_buy_delivery","note":"Routine delivery poll (every ~2 flight days here; hourly/daily in production).","data":{"method":"tools/call","params":{"name":"get_media_buy_delivery","arguments":{"media_buy_ids":["mb_096d98c85b"]}}},"seq":90},{"actor":"seller","ts":1781186573283,"lane":"seller","phase":"delivery","kind":"state","title":"Reporting: delivery snapshot served","note":"Reporting system aggregated 1 media buy(s): 1,229,544 impressions, $17,664.77 spend to date.","data":{"panel":"reporting","data":{"aggregated_totals":{"impressions":1229544,"spend":17664.77,"clicks":1098,"completed_views":289942},"media_buy_count":1,"sim_day":10,"flight_days":14}},"seq":91},{"actor":"buyer","ts":1781186573285,"lane":"wire","phase":"optimization","kind":"wire.response","direction":"seller->buyer","taskName":"get_media_buy_delivery","ref":"call_08c289c3af","compact":true,"ms":4,"title":"← get_media_buy_delivery [completed]","note":"","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_7c6e5c3012","status":"completed","message":null,"currency":"USD","aggregated_totals":{"impressions":1229544,"spend":17664.77,"clicks":1098,"completed_views":289942,"media_buy_count":1},"media_buy_deliveries":[{"media_buy_id":"mb_096d98c85b","status":"active","is_final":false,"totals":{"impressions":1229544,"spend":17664.77,"clicks":1098,"completed_views":289942,"ctr":0.08929999999999999},"by_package":[{"package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":315153,"spend":10715.21,"clicks":0,"completed_views":289942,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":914391,"spend":6949.56,"clicks":1098,"completed_views":0,"ctr":0.1201,"delivery_status":"delivering","paused":false,"pacing_index":0.97,"pricing_model":"cpm","rate":9.5,"effective_cpm":7.6,"budget":10000,"currency":"USD"}],"daily_breakdown":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44},{"day":5,"impressions":68419,"spend":1316.23,"clicks":44},{"day":6,"impressions":67676,"spend":1319.4,"clicks":43},{"day":7,"impressions":203196,"spend":2429.92,"clicks":206},{"day":8,"impressions":208145,"spend":2452.58,"clicks":213},{"day":9,"impressions":210858,"spend":2497.93,"clicks":215},{"day":10,"impressions":199348,"spend":2410.97,"clicks":201}],"days_elapsed":10,"flight_days":14}]},"seq":92},{"actor":"buyer","ts":1781186573290,"lane":"buyer","phase":"delivery","kind":"state","title":"Day 10/14: 1,229,544 imps, $17,664.77","data":{"panel":"monitor","data":{"sim_day":10,"flight_days":14,"totals":{"impressions":1229544,"spend":17664.77,"clicks":1098,"completed_views":289942,"ctr":0.08929999999999999},"status":"active","packages":[{"role":"CTV primary","package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":315153,"spend":10715.21,"clicks":0,"completed_views":289942,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"role":"Display support","package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":914391,"spend":6949.56,"clicks":1098,"completed_views":0,"ctr":0.1201,"delivery_status":"delivering","paused":false,"pacing_index":0.97,"pricing_model":"cpm","rate":9.5,"effective_cpm":7.6,"budget":10000,"currency":"USD"}],"daily":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44},{"day":5,"impressions":68419,"spend":1316.23,"clicks":44},{"day":6,"impressions":67676,"spend":1319.4,"clicks":43},{"day":7,"impressions":203196,"spend":2429.92,"clicks":206},{"day":8,"impressions":208145,"spend":2452.58,"clicks":213},{"day":9,"impressions":210858,"spend":2497.93,"clicks":215},{"day":10,"impressions":199348,"spend":2410.97,"clicks":201}]}},"seq":93},{"actor":"buyer","ts":1781186573292,"lane":"buyer","phase":"delivery","kind":"thought","title":"Recovery confirmed","note":"Day 10: display pacing back to 0.97 at an effective CPM of $7.60 — still under the $8.50 market mid. The intervention worked.","seq":94},{"actor":"seller","ts":1781186574305,"lane":"seller","phase":"delivery","kind":"state","simDay":11,"title":"Ad server: day 11 of 14","note":"Ad server served ~199,969 impressions across active line items on simulated day 11.","data":{"panel":"adserver","data":{"simDay":11,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":2,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":345907,"spend":11760.85,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":9.5,"pacing":"asap","paused":false,"impressions":1083606,"spend":8291.43,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":95},{"actor":"seller","ts":1781186575416,"lane":"seller","phase":"delivery","kind":"state","simDay":12,"title":"Ad server: day 12 of 14","note":"Ad server served ~201,737 impressions across active line items on simulated day 12.","data":{"panel":"adserver","data":{"simDay":12,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":2,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":377299,"spend":12828.18,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":9.5,"pacing":"asap","paused":false,"impressions":1253951,"spend":9642.27,"goal_impressions":null,"delivery_status":"delivering","creatives":2}]}]}},"seq":96},{"actor":"buyer","ts":1781186575510,"lane":"wire","phase":"optimization","kind":"wire.request","direction":"buyer->seller","taskName":"get_media_buy_delivery","ref":"call_aedbc8e13c","compact":true,"title":"→ get_media_buy_delivery","note":"Routine delivery poll (every ~2 flight days here; hourly/daily in production).","data":{"method":"tools/call","params":{"name":"get_media_buy_delivery","arguments":{"media_buy_ids":["mb_096d98c85b"]}}},"seq":97},{"actor":"seller","ts":1781186575519,"lane":"seller","phase":"delivery","kind":"state","title":"Reporting: delivery snapshot served","note":"Reporting system aggregated 1 media buy(s): 1,631,250 impressions, $22,470.45 spend to date.","data":{"panel":"reporting","data":{"aggregated_totals":{"impressions":1631250,"spend":22470.45,"clicks":1505,"completed_views":347117},"media_buy_count":1,"sim_day":12,"flight_days":14}},"seq":98},{"actor":"buyer","ts":1781186575526,"lane":"wire","phase":"optimization","kind":"wire.response","direction":"seller->buyer","taskName":"get_media_buy_delivery","ref":"call_aedbc8e13c","compact":true,"ms":9,"title":"← get_media_buy_delivery [completed]","note":"","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_a853dd1cf7","status":"completed","message":null,"currency":"USD","aggregated_totals":{"impressions":1631250,"spend":22470.45,"clicks":1505,"completed_views":347117,"media_buy_count":1},"media_buy_deliveries":[{"media_buy_id":"mb_096d98c85b","status":"active","is_final":false,"totals":{"impressions":1631250,"spend":22470.45,"clicks":1505,"completed_views":347117,"ctr":0.09230000000000001},"by_package":[{"package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":377299,"spend":12828.18,"clicks":0,"completed_views":347117,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":1253951,"spend":9642.27,"clicks":1505,"completed_views":0,"ctr":0.12,"delivery_status":"delivering","paused":false,"pacing_index":1.12,"pricing_model":"cpm","rate":9.5,"effective_cpm":7.69,"budget":10000,"currency":"USD"}],"daily_breakdown":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44},{"day":5,"impressions":68419,"spend":1316.23,"clicks":44},{"day":6,"impressions":67676,"spend":1319.4,"clicks":43},{"day":7,"impressions":203196,"spend":2429.92,"clicks":206},{"day":8,"impressions":208145,"spend":2452.58,"clicks":213},{"day":9,"impressions":210858,"spend":2497.93,"clicks":215},{"day":10,"impressions":199348,"spend":2410.97,"clicks":201},{"day":11,"impressions":199969,"spend":2387.51,"clicks":203},{"day":12,"impressions":201737,"spend":2418.17,"clicks":204}],"days_elapsed":12,"flight_days":14}]},"seq":99},{"actor":"buyer","ts":1781186575530,"lane":"buyer","phase":"delivery","kind":"state","title":"Day 12/14: 1,631,250 imps, $22,470.45","data":{"panel":"monitor","data":{"sim_day":12,"flight_days":14,"totals":{"impressions":1631250,"spend":22470.45,"clicks":1505,"completed_views":347117,"ctr":0.09230000000000001},"status":"active","packages":[{"role":"CTV primary","package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":377299,"spend":12828.18,"clicks":0,"completed_views":347117,"ctr":0,"delivery_status":"delivering","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"role":"Display support","package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":1253951,"spend":9642.27,"clicks":1505,"completed_views":0,"ctr":0.12,"delivery_status":"delivering","paused":false,"pacing_index":1.12,"pricing_model":"cpm","rate":9.5,"effective_cpm":7.69,"budget":10000,"currency":"USD"}],"daily":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44},{"day":5,"impressions":68419,"spend":1316.23,"clicks":44},{"day":6,"impressions":67676,"spend":1319.4,"clicks":43},{"day":7,"impressions":203196,"spend":2429.92,"clicks":206},{"day":8,"impressions":208145,"spend":2452.58,"clicks":213},{"day":9,"impressions":210858,"spend":2497.93,"clicks":215},{"day":10,"impressions":199348,"spend":2410.97,"clicks":201},{"day":11,"impressions":199969,"spend":2387.51,"clicks":203},{"day":12,"impressions":201737,"spend":2418.17,"clicks":204}]}},"seq":100},{"actor":"seller","ts":1781186576530,"lane":"seller","phase":"delivery","kind":"state","simDay":13,"title":"Ad server: day 13 of 14","note":"Ad server served ~76,400 impressions across active line items on simulated day 13.","data":{"panel":"adserver","data":{"simDay":13,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"active","revision":2,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":408589,"spend":13892.04,"goal_impressions":441176,"delivery_status":"delivering","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":9.5,"pacing":"asap","paused":false,"impressions":1299061,"spend":9999.99,"goal_impressions":null,"delivery_status":"completed","creatives":2}]}]}},"seq":101},{"actor":"seller","ts":1781186577639,"lane":"seller","phase":"delivery","kind":"state","simDay":14,"title":"Ad server: day 14 of 14","note":"Ad server served ~32,587 impressions across active line items on simulated day 14.","data":{"panel":"adserver","data":{"simDay":14,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"completed","revision":2,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":441176,"spend":15000,"goal_impressions":441176,"delivery_status":"completed","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":9.5,"pacing":"asap","paused":false,"impressions":1299061,"spend":9999.99,"goal_impressions":null,"delivery_status":"completed","creatives":2}]}]}},"seq":102},{"actor":"seller","ts":1781186577639,"lane":"seller","phase":"wrapup","kind":"state","simDay":14,"title":"Ad server: flight completed","note":"mb_096d98c85b finished its flight — guarantees delivered in full, auction line stopped at budget.","data":{"panel":"adserver","data":{"simDay":14,"flightDays":14,"buys":[{"media_buy_id":"mb_096d98c85b","status":"completed","revision":2,"packages":[{"package_id":"pkg_8425608db7","product_name":"Meridian+ CTV — Primetime Streaming","delivery_type":"guaranteed","budget":15000,"bid_price":null,"pacing":"even","paused":false,"impressions":441176,"spend":15000,"goal_impressions":441176,"delivery_status":"completed","creatives":1},{"package_id":"pkg_8b4adb5b94","product_name":"MeridianPost.com — Run-of-Site Display","delivery_type":"non_guaranteed","budget":10000,"bid_price":9.5,"pacing":"asap","paused":false,"impressions":1299061,"spend":9999.99,"goal_impressions":null,"delivery_status":"completed","creatives":2}]}]}},"seq":103},{"actor":"buyer","ts":1781186577750,"lane":"wire","phase":"optimization","kind":"wire.request","direction":"buyer->seller","taskName":"get_media_buy_delivery","ref":"call_cf409ec015","compact":true,"title":"→ get_media_buy_delivery","note":"Routine delivery poll (every ~2 flight days here; hourly/daily in production).","data":{"method":"tools/call","params":{"name":"get_media_buy_delivery","arguments":{"media_buy_ids":["mb_096d98c85b"]}}},"seq":104},{"actor":"seller","ts":1781186577755,"lane":"seller","phase":"delivery","kind":"state","title":"Reporting: delivery snapshot served","note":"Reporting system aggregated 1 media buy(s): 1,740,237 impressions, $24,999.99 spend to date.","data":{"panel":"reporting","data":{"aggregated_totals":{"impressions":1740237,"spend":24999.99,"clicks":1559,"completed_views":405884},"media_buy_count":1,"sim_day":14,"flight_days":14}},"seq":105},{"actor":"buyer","ts":1781186577759,"lane":"wire","phase":"optimization","kind":"wire.response","direction":"seller->buyer","taskName":"get_media_buy_delivery","ref":"call_cf409ec015","compact":true,"ms":5,"title":"← get_media_buy_delivery [completed]","note":"","data":{"adcp_version":"3.0.15","context_id":"ctx_e8880985e4","task_id":"task_569696a4d5","status":"completed","message":null,"currency":"USD","aggregated_totals":{"impressions":1740237,"spend":24999.99,"clicks":1559,"completed_views":405884,"media_buy_count":1},"media_buy_deliveries":[{"media_buy_id":"mb_096d98c85b","status":"completed","is_final":true,"totals":{"impressions":1740237,"spend":24999.99,"clicks":1559,"completed_views":405884,"ctr":0.08960000000000001},"by_package":[{"package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":441176,"spend":15000,"clicks":0,"completed_views":405884,"ctr":0,"delivery_status":"completed","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":1299061,"spend":9999.99,"clicks":1559,"completed_views":0,"ctr":0.12,"delivery_status":"completed","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":9.5,"effective_cpm":7.7,"budget":10000,"currency":"USD"}],"daily_breakdown":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44},{"day":5,"impressions":68419,"spend":1316.23,"clicks":44},{"day":6,"impressions":67676,"spend":1319.4,"clicks":43},{"day":7,"impressions":203196,"spend":2429.92,"clicks":206},{"day":8,"impressions":208145,"spend":2452.58,"clicks":213},{"day":9,"impressions":210858,"spend":2497.93,"clicks":215},{"day":10,"impressions":199348,"spend":2410.97,"clicks":201},{"day":11,"impressions":199969,"spend":2387.51,"clicks":203},{"day":12,"impressions":201737,"spend":2418.17,"clicks":204},{"day":13,"impressions":76400,"spend":1421.58,"clicks":54},{"day":14,"impressions":32587,"spend":1107.96,"clicks":0}],"days_elapsed":14,"flight_days":14}]},"seq":106},{"actor":"buyer","ts":1781186577767,"lane":"buyer","phase":"delivery","kind":"state","title":"Day 14/14: 1,740,237 imps, $24,999.99","data":{"panel":"monitor","data":{"sim_day":14,"flight_days":14,"totals":{"impressions":1740237,"spend":24999.99,"clicks":1559,"completed_views":405884,"ctr":0.08960000000000001},"status":"completed","packages":[{"role":"CTV primary","package_id":"pkg_8425608db7","product_id":"prod_ctv_primetime","impressions":441176,"spend":15000,"clicks":0,"completed_views":405884,"ctr":0,"delivery_status":"completed","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":34,"effective_cpm":34,"budget":15000,"currency":"USD"},{"role":"Display support","package_id":"pkg_8b4adb5b94","product_id":"prod_display_ros","impressions":1299061,"spend":9999.99,"clicks":1559,"completed_views":0,"ctr":0.12,"delivery_status":"completed","paused":false,"pacing_index":1,"pricing_model":"cpm","rate":9.5,"effective_cpm":7.7,"budget":10000,"currency":"USD"}],"daily":[{"day":1,"impressions":66474,"spend":1278.59,"clicks":43},{"day":2,"impressions":69383,"spend":1340.96,"clicks":45},{"day":3,"impressions":67656,"spend":1303.37,"clicks":44},{"day":4,"impressions":68389,"spend":1314.82,"clicks":44},{"day":5,"impressions":68419,"spend":1316.23,"clicks":44},{"day":6,"impressions":67676,"spend":1319.4,"clicks":43},{"day":7,"impressions":203196,"spend":2429.92,"clicks":206},{"day":8,"impressions":208145,"spend":2452.58,"clicks":213},{"day":9,"impressions":210858,"spend":2497.93,"clicks":215},{"day":10,"impressions":199348,"spend":2410.97,"clicks":201},{"day":11,"impressions":199969,"spend":2387.51,"clicks":203},{"day":12,"impressions":201737,"spend":2418.17,"clicks":204},{"day":13,"impressions":76400,"spend":1421.58,"clicks":54},{"day":14,"impressions":32587,"spend":1107.96,"clicks":0}]}},"seq":107},{"actor":"buyer","ts":1781186577771,"lane":"wire","phase":"wrapup","kind":"phase","title":"Phase 9 · Wrap-up","note":"Flight complete — final numbers vs the plan.","seq":108},{"actor":"buyer","ts":1781186577773,"lane":"buyer","phase":"wrapup","kind":"state","title":"Final campaign report","note":"Delivered 1,740,237 impressions (112% of goal) for $24,999.99 — blended eCPM $14.37 vs ≤$16 target. CTV completed in full at $34.00; display recovered post-optimization at $7.70 eCPM (under the $8.50 market mid).","data":{"panel":"wrap","data":{"media_buy_id":"mb_096d98c85b","goal_impressions":1560000,"delivered_impressions":1740237,"goal_attainment":"112%","total_spend":24999.99,"blended_ecpm":14.37,"ctv":{"impressions":441176,"ecpm":34,"completion_rate":0.92},"display":{"impressions":1299061,"ecpm":7.7,"clicks":1559,"ctr":0.12},"optimization":"Raised display bid $7.00 → $9.50 + asap pacing on day 6; line recovered to full delivery."}},"seq":109},{"actor":"buyer","ts":1781186577776,"lane":"buyer","phase":"wrapup","kind":"thought","title":"Campaign complete","note":"KPI met: 112% of the 1,560,000-impression goal, blended eCPM $14.37 (target ≤ $16), CTV completion 92%. The full lifecycle — discovery, IO, approval, creatives (incl. a policy rejection), delivery, and one mid-flight optimization — ran agent-to-agent over AdCP.","seq":110},{"actor":"buyer","ts":1781186577784,"lane":"wire","phase":"wrapup","kind":"system","title":"scenario.complete","note":"Scenario finished.","data":{"summary":{"media_buy_id":"mb_096d98c85b","goal_impressions":1560000,"delivered_impressions":1740237,"goal_attainment":"112%","total_spend":24999.99,"blended_ecpm":14.37,"ctv":{"impressions":441176,"ecpm":34,"completion_rate":0.92},"display":{"impressions":1299061,"ecpm":7.7,"clicks":1559,"ctr":0.12},"optimization":"Raised display bid $7.00 → $9.50 + asap pacing on day 6; line recovered to full delivery."}},"seq":111}];</script>
+<script>
+/* Janus dashboard — renders the hub's event stream as a live, step-through
+   view of two AdCP agents transacting. All UI state derives from one ordered
+   event list, so "step mode" is just: reduce events[0..revealed) and render. */
+
+'use strict';
+
+const PHASES = [
+  ['brief', 'Brief'], ['discovery', 'Discovery'], ['evaluation', 'Evaluation'],
+  ['order', 'Order'], ['approval', 'Approval'], ['creatives', 'Creatives'],
+  ['delivery', 'Delivery'], ['optimization', 'Optimization'], ['wrapup', 'Wrap-up'],
+];
+
+const DEFAULT_BRIEF =
+  'Launch campaign for the EcoRide One commuter e-bike. Reach eco-conscious urban commuters in Chicago and New York with streaming CTV video as the lead channel and news-site display for frequency. Awareness goal: maximize quality reach over a 2-week flight. Premium, brand-safe environments only.';
+
+// ───────────────────────────────────────────────────────────── utilities ──
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (n) => '$' + Number(n ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const num = (n) => Number(n ?? 0).toLocaleString();
+const badge = (s) => `<span class="badge ${esc(String(s).toLowerCase().replace(/\s+/g, '_'))}">${esc(s)}</span>`;
+const jsonBlock = (label, obj, key, openKeys) => obj === undefined || obj === null
+  ? ''
+  : `<details data-key="${esc(key)}" ${openKeys.has(key) ? 'open' : ''}><summary>${esc(label)}</summary><pre>${esc(JSON.stringify(obj, null, 2))}</pre></details>`;
+
+// ──────────────────────────────────────────────────────────────── state ──
+let allEvents = [];
+let revealed = 0;
+let stepMode = false;
+let running = false;
+const openKeys = new Set(); // which <details> the user expanded
+
+function freshState() {
+  return {
+    phasesSeen: [], currentPhase: null,
+    buyerLog: [], sellerLog: [],
+    panels: { brief: null, plan: null, eval: null, buy: null, creatives: null, monitor: null, optimizer: null, wrap: null, auth: null, catalog: null, orderdesk: null, reporting: null, adserver: null },
+    review: {}, // creative_id → review state
+    wire: [], wireByRef: new Map(),
+    lastNote: 'Waiting…', lastEvent: null,
+    done: false, error: null,
+  };
+}
+
+function applyEvent(S, evt) {
+  S.lastEvent = evt;
+  if (evt.note) S.lastNote = evt.note;
+  switch (evt.kind) {
+    case 'phase':
+      if (!S.phasesSeen.includes(evt.phase)) S.phasesSeen.push(evt.phase);
+      S.currentPhase = evt.phase;
+      S.wire.push({ type: 'sep', title: evt.title, note: evt.note });
+      break;
+    case 'thought': {
+      const log = evt.lane === 'buyer' ? S.buyerLog : S.sellerLog;
+      log.push({ title: evt.title, note: evt.note });
+      break;
+    }
+    case 'state': {
+      const p = evt.data?.panel;
+      if (p === 'review') S.review[evt.data.data.creative_id] = evt.data.data;
+      else if (p && p in S.panels) S.panels[p] = evt.data.data;
+      break;
+    }
+    case 'wire.request': {
+      const card = { type: 'card', ref: evt.ref, taskName: evt.taskName, dir: 'b2s', note: evt.note, compact: !!evt.compact, request: evt.data, response: null, status: null, ms: null };
+      S.wire.push(card);
+      S.wireByRef.set(evt.ref, card);
+      break;
+    }
+    case 'wire.response': {
+      const card = S.wireByRef.get(evt.ref);
+      if (card) { card.response = evt.data; card.status = evt.data?.status || 'ok'; card.ms = evt.ms; }
+      else S.wire.push({ type: 'card', ref: evt.ref, taskName: evt.taskName, dir: 's2b', note: evt.note, compact: !!evt.compact, request: null, response: evt.data, status: evt.data?.status || 'ok', ms: evt.ms });
+      break;
+    }
+    case 'wire.webhook':
+      S.wire.push({ type: 'card', webhook: true, ref: evt.ref, taskName: evt.taskName, dir: 's2b', note: evt.note, request: null, response: evt.data?.body, status: evt.data?.body?.status || 'completed' });
+      break;
+    case 'system':
+      if (evt.title === 'scenario.complete') S.done = true;
+      if (evt.title === 'scenario.error') S.error = evt.note;
+      break;
+  }
+  return S;
+}
+
+const reduceUpTo = (n) => allEvents.slice(0, n).reduce(applyEvent, freshState());
+
+// ──────────────────────────────────────────────────────────── renderers ──
+function renderPhaseStrip(S) {
+  $('#phase-strip').innerHTML = PHASES.map(([key, label]) => {
+    const cls = key === S.currentPhase && !S.done ? 'now' : S.phasesSeen.includes(key) ? 'done' : '';
+    return `<span class="phase-chip ${cls}">${esc(label)}</span>`;
+  }).join('');
+}
+
+function renderLog(el, lines, idleText) {
+  el.innerHTML = lines.length
+    ? lines.slice(-60).map((l) => `<div class="log-line"><b>${esc(l.title)}</b><span>${esc(l.note)}</span></div>`).join('')
+    : `<em>${idleText}</em>`;
+  el.scrollTop = el.scrollHeight;
+}
+
+const kv = (pairs) => `<dl class="kv">${pairs.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
+
+function pacingBar(spend, budget, pacing) {
+  const pct = Math.min(100, (spend / budget) * 100);
+  const cls = pacing >= 0.9 ? '' : pacing >= 0.7 ? 'warn' : 'bad';
+  return `<div class="bar"><i class="${cls}" style="width:${pct}%"></i></div>`;
+}
+const pacingBadge = (p) => `<span class="badge ${p >= 0.9 ? 'ok' : p >= 0.7 ? 'working' : 'failed'}">pace ${Number(p).toFixed(2)}</span>`;
+
+function renderPanels(S) {
+  const P = S.panels;
+
+  $('#brief-out').innerHTML = P.brief ? kv([
+    ['Advertiser', esc(P.brief.advertiser)], ['Product', esc(P.brief.product)],
+    ['Budget', `${money(P.brief.budget)} / ${P.brief.flight_days} days`], ['PO', esc(P.brief.po_number)],
+  ]) : '';
+
+  $('#panel-plan .body').innerHTML = P.plan ? kv([
+    ['Channels', P.plan.channels.map(esc).join(' + ')],
+    ['Split', `CTV ${money(P.plan.budgets.ctv)} · Display ${money(P.plan.budgets.display)}`],
+    ['CPM targets', `CTV ≤ $${P.plan.target_cpm.ctv} · Display ≤ $${P.plan.target_cpm.display}`],
+    ['Goal', `≥ ${num(P.plan.goal_impressions)} impressions`],
+    ['Geo', P.plan.geo.map(esc).join(', ')],
+    ['KPI', esc(P.plan.kpi)],
+  ]) : '<em>—</em>';
+
+  $('#panel-eval .body').innerHTML = P.eval ? `<table><tr><th>Product</th><th>Score</th><th>Verdict</th></tr>${P.eval.rows.map((r) => `
+    <tr><td><b>${esc(r.name)}</b><br/><span style="color:var(--dim);font-size:10.5px">${esc(r.reasons.slice(0, 3).join(' · '))}</span></td>
+    <td style="font-family:var(--mono)">${r.score}</td><td>${badge(r.verdict)}</td></tr>`).join('')}</table>` : '<em>—</em>';
+
+  $('#panel-buy .body').innerHTML = P.buy ? kv([
+    ['Status', badge(P.buy.status)], ['Media buy', `<code>${esc(P.buy.media_buy_id || '—')}</code>`],
+    ['Task', P.buy.task_id ? `<code>${esc(P.buy.task_id)}</code>` : undefined],
+    ['PO', esc(P.buy.po_number)], ['Revision', P.buy.revision],
+    ['Creative deadline', P.buy.creative_deadline ? esc(P.buy.creative_deadline.slice(0, 16).replace('T', ' ')) : undefined],
+  ]) + (P.buy.packages ? `<table><tr><th>Package</th><th>Budget</th><th>Bid</th></tr>${P.buy.packages.map((p) => `
+    <tr><td>${esc(p.role || p.product_id)}<br/><code style="font-size:10px">${esc(p.package_id)}</code></td>
+    <td style="font-family:var(--mono)">${money(p.budget)}</td>
+    <td style="font-family:var(--mono)">${p.bid_price ? money(p.bid_price) : 'fixed'}</td></tr>`).join('')}</table>` : '') : '<em>—</em>';
+
+  $('#panel-creatives .body').innerHTML = P.creatives ? P.creatives.library.map((c) => `
+    <div style="margin-bottom:7px">
+      <b style="font-size:12px">${esc(c.name)}</b><br/>
+      <code style="font-size:10px">${esc(c.format_id)}</code> ${badge(c.status)}
+      ${c.rejection ? `<div style="color:var(--bad);font-size:11px;margin-top:2px">✗ ${esc(c.rejection.code)}: ${esc(c.rejection.message)}</div>` : ''}
+    </div>`).join('') : '<em>—</em>';
+
+  $('#panel-monitor .body').innerHTML = P.monitor ? `
+    <div class="metric-row">
+      <div class="metric"><b>${P.monitor.sim_day}/${P.monitor.flight_days}</b><span>flight day</span></div>
+      <div class="metric"><b>${num(P.monitor.totals.impressions)}</b><span>impressions</span></div>
+      <div class="metric"><b>${money(P.monitor.totals.spend)}</b><span>spend</span></div>
+      <div class="metric"><b>${badge(P.monitor.status)}</b><span>status</span></div>
+    </div>
+    ${P.monitor.packages.map((p) => `
+      <div style="margin-top:6px"><b style="font-size:12px">${esc(p.role)}</b> ${pacingBadge(p.pacing_index)}
+        <span style="float:right;font-family:var(--mono);font-size:11px">${money(p.spend)} / ${money(p.budget)}</span>
+        ${pacingBar(p.spend, p.budget, p.pacing_index)}
+        <span style="color:var(--dim);font-size:10.5px">${num(p.impressions)} imps · eCPM ${money(p.effective_cpm)}${p.clicks ? ` · ${num(p.clicks)} clicks` : ''}</span>
+      </div>`).join('')}` : '<em>—</em>';
+
+  $('#panel-optimizer .body').innerHTML = P.optimizer ? P.optimizer.decisions.map((d) => kv([
+    ['Day', d.day], ['Finding', esc(d.finding)], ['Diagnosis', esc(d.diagnosis)], ['Action', `<code>${esc(d.action)}</code>`],
+  ])).join('<hr style="border-color:var(--line)"/>') : '<em>— no intervention needed yet</em>';
+
+  $('#panel-wrap .body').innerHTML = P.wrap ? `
+    <div class="metric-row">
+      <div class="metric"><b>${num(P.wrap.delivered_impressions)}</b><span>impressions</span></div>
+      <div class="metric"><b>${esc(P.wrap.goal_attainment)}</b><span>of goal</span></div>
+      <div class="metric"><b>${money(P.wrap.total_spend)}</b><span>spend</span></div>
+      <div class="metric"><b>${money(P.wrap.blended_ecpm)}</b><span>blended eCPM</span></div>
+    </div>
+    ${kv([
+      ['CTV', `${num(P.wrap.ctv.impressions)} imps · eCPM ${money(P.wrap.ctv.ecpm)} · ${Math.round(P.wrap.ctv.completion_rate * 100)}% completion`],
+      ['Display', `${num(P.wrap.display.impressions)} imps · eCPM ${money(P.wrap.display.ecpm)} · CTR ${P.wrap.display.ctr}%`],
+      ['Optimization', esc(P.wrap.optimization)],
+    ])}` : '<em>—</em>';
+
+  $('#panel-auth .body').innerHTML = P.auth ? kv([
+    ['Principal', esc(P.auth.agent)], ['On behalf of', esc(P.auth.advertiser)],
+    ['Account', `<code>${esc(P.auth.account_id)}</code>`], ['Token', `<code>${esc(P.auth.token_masked)}</code>`],
+    ['Context', `<code>${esc(P.auth.context_id)}</code>`],
+  ]) : '<em>—</em>';
+
+  $('#panel-catalog .body').innerHTML = P.catalog ? P.catalog.products.map((p) => `
+    <div style="margin-bottom:6px;${p.matched ? '' : 'opacity:0.45'}">
+      <b style="font-size:12px">${esc(p.name)}</b> ${p.matched ? badge('matched') : badge('filtered')}<br/>
+      <span style="color:var(--dim);font-size:11px">${esc(p.channel)} · ${esc(p.delivery_type)} · ${esc(p.price)}</span>
+    </div>`).join('') + (P.catalog.diagnostics?.length ? `<div style="color:var(--dim);font-size:10.5px;margin-top:4px">${P.catalog.diagnostics.map(esc).join('<br/>')}</div>` : '') : '<em>—</em>';
+
+  $('#panel-orderdesk .body').innerHTML = P.orderdesk ? (P.orderdesk.stage === 'avails'
+    ? `<b style="font-size:12px">Avails check</b><table><tr><th>Product</th><th>Requested</th><th>Available</th></tr>${P.orderdesk.avails.map((a) => `
+        <tr><td><code style="font-size:10px">${esc(a.product_id)}</code></td>
+        <td style="font-family:var(--mono)">${a.requested_impressions ? num(a.requested_impressions) : 'auction'}</td>
+        <td style="font-family:var(--mono)">${num(a.available_impressions)} ${a.ok ? '✓' : '✗'}</td></tr>`).join('')}</table>`
+    : kv([
+        ['Stage', badge(P.orderdesk.stage)], ['Task', `<code>${esc(P.orderdesk.task_id)}</code>`],
+        ['PO', esc(P.orderdesk.po_number)], ['Total', money(P.orderdesk.total_budget)],
+        ['Media buy', P.orderdesk.media_buy_id ? `<code>${esc(P.orderdesk.media_buy_id)}</code>` : undefined],
+      ])) : '<em>— no orders pending</em>';
+
+  const reviews = Object.values(S.review);
+  $('#panel-review .body').innerHTML = reviews.length ? reviews.map((r) => `
+    <div style="margin-bottom:8px">
+      <b style="font-size:12px">${esc(r.name)}</b> ${badge(r.status)}<br/>
+      <span style="font-size:10.5px;color:var(--dim)">${r.checks.map((c) => `${c.pass ? '✓' : '<span style="color:var(--bad)">✗</span>'} ${esc(c.check)}`).join(' · ')}</span>
+      ${r.rejection ? `<div style="color:var(--bad);font-size:11px;margin-top:2px">${esc(r.rejection.code)} — ${esc(r.rejection.message)}</div>` : ''}
+    </div>`).join('') : '<em>—</em>';
+
+  $('#panel-adserver .body').innerHTML = P.adserver ? `
+    <div class="metric-row">
+      <div class="metric"><b>${P.adserver.simDay}/${P.adserver.flightDays}</b><span>sim day</span></div>
+      <div class="metric"><b>${P.adserver.buys.length}</b><span>media buys</span></div>
+    </div>
+    ${P.adserver.buys.map((b) => `
+      <div style="margin-top:4px"><code style="font-size:10.5px">${esc(b.media_buy_id)}</code> ${badge(b.status)} <span style="color:var(--dim);font-size:10.5px">rev ${b.revision}</span></div>
+      ${b.packages.map((p) => `
+        <div style="margin:5px 0 0 6px">
+          <span style="font-size:11.5px"><b>${esc(p.product_name)}</b></span>
+          <span style="float:right;font-family:var(--mono);font-size:10.5px">${money(p.spend)} / ${money(p.budget)}</span>
+          ${pacingBar(p.spend, p.budget, 1)}
+          <span style="color:var(--dim);font-size:10.5px">
+            ${num(p.impressions)}${p.goal_impressions ? ` / ${num(p.goal_impressions)} goal` : ''} imps
+            · ${esc(p.delivery_type)} ${p.bid_price ? `· bid ${money(p.bid_price)}` : ''} · ${esc(p.pacing)} ${badge(p.delivery_status)}
+            · ${p.creatives} creative${p.creatives === 1 ? '' : 's'}
+          </span>
+        </div>`).join('')}`).join('')}` : '<em>— no line items yet</em>';
+
+  $('#panel-reporting .body').innerHTML = P.reporting ? kv([
+    ['Media buys', P.reporting.media_buy_count],
+    ['Impressions', num(P.reporting.aggregated_totals.impressions)],
+    ['Spend', money(P.reporting.aggregated_totals.spend)],
+    ['Clicks', num(P.reporting.aggregated_totals.clicks)],
+    ['As of sim day', `${P.reporting.sim_day}/${P.reporting.flight_days}`],
+  ]) : '<em>—</em>';
+}
+
+function renderWire(S) {
+  const feed = $('#wire-feed');
+  if (!S.wire.length) {
+    feed.innerHTML = '<p class="wire-empty">Protocol traffic will appear here.<br/>Buyer → seller calls, seller → buyer responses &amp; webhooks.</p>';
+    return;
+  }
+  feed.innerHTML = S.wire.map((item, i) => {
+    if (item.type === 'sep') return `<div class="phase-sep">${esc(item.title)}</div>`;
+    const key = item.ref || `w${i}`;
+    const dirLabel = item.webhook
+      ? '<span class="dir s2b">SELLER ⇒ BUYER · HTTP POST</span>'
+      : item.dir === 'b2s'
+        ? '<span class="dir b2s">BUYER → SELLER</span>'
+        : '<span class="dir s2b">SELLER → BUYER</span>';
+    const status = item.status
+      ? badge(item.status)
+      : '<span class="spinner" title="awaiting response"></span>';
+    return `<div class="wire-card ${item.webhook ? 'webhook' : item.dir} ${item.compact ? 'compact' : ''}">
+      <div class="wire-top">${dirLabel}<span class="task-name">${esc(item.taskName)}</span>${status}${item.ms ? `<span class="lat">${item.ms} ms</span>` : ''}</div>
+      ${item.note && !item.compact ? `<div class="wire-note">${esc(item.note)}</div>` : ''}
+      ${jsonBlock(item.webhook ? 'webhook payload' : 'request', item.webhook ? item.response : item.request, key + ':req', openKeys)}
+      ${item.webhook ? '' : jsonBlock('response', item.response, key + ':res', openKeys)}
+    </div>`;
+  }).join('');
+}
+
+function highlightActive(S) {
+  document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+  const evt = S.lastEvent;
+  if (!evt) return;
+  const map = { brief: 'panel-brief', plan: 'panel-plan', eval: 'panel-eval', buy: 'panel-buy', creatives: 'panel-creatives', monitor: 'panel-monitor', optimizer: 'panel-optimizer', wrap: 'panel-wrap', auth: 'panel-auth', catalog: 'panel-catalog', orderdesk: 'panel-orderdesk', review: 'panel-review', adserver: 'panel-adserver', reporting: 'panel-reporting' };
+  let target = null;
+  if (evt.kind === 'state') target = map[evt.data?.panel];
+  else if (evt.kind === 'thought') target = evt.lane === 'buyer' ? 'panel-buyer-log' : 'panel-seller-log';
+  if (target) document.getElementById(target)?.classList.add('active');
+}
+
+function render() {
+  const S = reduceUpTo(revealed);
+  renderPhaseStrip(S);
+  renderLog($('#panel-buyer-log .body'), S.buyerLog, 'idle — run the scenario');
+  renderLog($('#panel-seller-log .body'), S.sellerLog, 'idle — waiting for a buyer');
+  renderPanels(S);
+  renderWire(S);
+  highlightActive(S);
+
+  $('#step-pos').textContent = `${revealed}/${allEvents.length}`;
+  $('#btn-prev').disabled = revealed === 0;
+  $('#btn-start').disabled = revealed === 0;
+  $('#btn-next').disabled = revealed >= allEvents.length;
+  $('#btn-end').disabled = revealed >= allEvents.length;
+
+  if (!allEvents.length) {
+    $('#explain-text').innerHTML = mode === 'replay'
+      ? 'Recorded run of two AdCP agents transacting a $25k campaign. Press <b>▶ Replay recorded run</b> — or check <b>Step mode</b> first to advance every message yourself (←/→ keys).'
+      : 'Press <b>▶ Run scenario</b> to watch two agents transact a $25k campaign over AdCP — or enable <b>Step mode</b> first to walk through every message yourself.';
+  } else {
+    const note = S.error
+      ? `⚠ ${S.error}`
+      : S.done && revealed === allEvents.length
+        ? `✅ Scenario complete — ${S.lastNote}`
+        : S.lastNote;
+    $('#explain-text').textContent = note;
+  }
+  $('#explain-bar .tag').style.color = S.error ? 'var(--bad)' : S.done ? 'var(--ok)' : 'var(--wire)';
+
+  if (S.done || S.error) setRunning(false);
+
+  // keep the wire pinned to the latest message
+  const wireCol = $('#col-wire');
+  wireCol.scrollTop = wireCol.scrollHeight;
+}
+
+// ─────────────────────────────────────────────────────────────── events ──
+function setRunning(on) {
+  running = on;
+  const btn = $('#btn-run');
+  btn.disabled = on;
+  btn.textContent = on ? '⏳ Running…' : '▶ Run scenario';
+}
+
+function onNewEvent(evt) {
+  allEvents.push(evt);
+  if (!stepMode) revealed = allEvents.length;
+  render();
+}
+
+function resetLocal() {
+  allEvents = [];
+  revealed = 0;
+  openKeys.clear();
+  setRunning(false);
+  render();
+}
+
+// ── mode bootstrap ────────────────────────────────────────────────────────
+// 'live'   — local start.js stack: SSE from the hub, Run actually runs agents.
+// 'replay' — static hosting (Vercel/GitHub Pages) or the single-file build:
+//            no servers, so we replay a recorded run (window.__JANUS_EVENTS__
+//            if embedded, otherwise events.json) with its original cadence.
+let mode = 'live';
+let recorded = [];
+let replayTimer = null;
+
+function initLive() {
+  const es = new EventSource('/events');
+  es.addEventListener('backlog', (e) => {
+    allEvents = JSON.parse(e.data).events || [];
+    revealed = stepMode ? Math.min(revealed, allEvents.length) : allEvents.length;
+    const S = reduceUpTo(allEvents.length);
+    if (S.phasesSeen.length && !S.done && !S.error) setRunning(true);
+    render();
+  });
+  es.addEventListener('evt', (e) => onNewEvent(JSON.parse(e.data)));
+  es.addEventListener('reset', () => resetLocal());
+  es.onerror = () => { $('#explain-text').textContent = '⚠ Lost connection to the hub — is start.js still running? Retrying…'; };
+}
+
+function enterReplayUi(sourceLabel) {
+  document.querySelector('.brand p').textContent = `AdCP programmatic · buyer ⇄ seller · recorded replay (${sourceLabel})`;
+  $('#btn-run').textContent = '▶ Replay recorded run';
+  $('#inp-brief').disabled = true;
+  $('#inp-budget').disabled = true;
+  const hint = document.querySelector('.hint');
+  if (hint) hint.innerHTML = 'This is a <b>recording of a real run</b> (brief locked). To run it live with your own brief: clone the project and <code>node start.js</code>.';
+  $('#explain-text').innerHTML = 'Recorded run of two AdCP agents transacting a $25k campaign. Press <b>▶ Replay recorded run</b> — or check <b>Step mode</b> first to advance every message yourself (←/→ keys).';
+}
+
+function stopReplay() {
+  if (replayTimer) clearTimeout(replayTimer);
+  replayTimer = null;
+}
+
+// Step-mode replay: load the whole recording at once and let the user walk it.
+function loadAllRecorded() {
+  stopReplay();
+  allEvents = recorded.slice();
+  revealed = 0;
+  openKeys.clear();
+  setRunning(false);
+  render();
+}
+
+function startReplay() {
+  stopReplay();
+  allEvents = [];
+  revealed = 0;
+  openKeys.clear();
+  setRunning(true);
+  render();
+  let i = 0;
+  const tick = () => {
+    if (i >= recorded.length) { replayTimer = null; return; }
+    const evt = recorded[i];
+    const next = recorded[i + 1];
+    onNewEvent(evt);
+    i += 1;
+    // keep the original rhythm, but cap long waits (order-desk approval etc.)
+    if (next) replayTimer = setTimeout(tick, Math.min(Math.max(next.ts - evt.ts, 40), 1400));
+  };
+  tick();
+}
+
+async function bootstrap() {
+  $('#inp-brief').value = DEFAULT_BRIEF;
+  if (Array.isArray(window.__JANUS_EVENTS__)) {
+    mode = 'replay';
+    recorded = window.__JANUS_EVENTS__;
+    enterReplayUi('single-file demo');
+    return;
+  }
+  const forcedReplay = new URLSearchParams(location.search).has('replay');
+  if (!forcedReplay) {
+    try {
+      const r = await fetch('/healthz', { cache: 'no-store' });
+      if (r.ok && (await r.json()).ok) { initLive(); return; }
+    } catch { /* no live hub — fall through to replay */ }
+  }
+  mode = 'replay';
+  try {
+    const r = await fetch('events.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('no recording');
+    recorded = (await r.json()).events || [];
+    enterReplayUi('hosted demo');
+  } catch {
+    $('#explain-text').textContent = '⚠ No live hub and no events.json recording found. Locally: node start.js. To refresh the recording: node record.js.';
+  }
+}
+
+// ───────────────────────────────────────────────────────────── controls ──
+$('#btn-run').addEventListener('click', async () => {
+  if (mode === 'replay') {
+    if (stepMode) loadAllRecorded();
+    else startReplay();
+    return;
+  }
+  setRunning(true);
+  resetLocalKeepRunning();
+  const res = await fetch('/api/run', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ brief: $('#inp-brief').value.trim(), budget: Number($('#inp-budget').value) || 25000 }),
+  }).catch(() => null);
+  if (!res || !res.ok) {
+    $('#explain-text').textContent = '⚠ Could not start the scenario — check that all three services are up.';
+    setRunning(false);
+  }
+});
+function resetLocalKeepRunning() {
+  allEvents = [];
+  revealed = 0;
+  openKeys.clear();
+  render();
+}
+
+$('#btn-reset').addEventListener('click', async () => {
+  if (mode === 'replay') { stopReplay(); resetLocal(); enterReplayUi('ready'); return; }
+  await fetch('/api/reset', { method: 'POST' }).catch(() => {});
+  resetLocal();
+});
+
+$('#chk-step').addEventListener('change', (e) => {
+  stepMode = e.target.checked;
+  $('#step-controls').classList.toggle('hidden', !stepMode);
+  if (stepMode && mode === 'replay' && !allEvents.length && recorded.length) loadAllRecorded();
+  else if (!stepMode) { revealed = allEvents.length; render(); }
+});
+$('#btn-next').addEventListener('click', () => { revealed = Math.min(revealed + 1, allEvents.length); render(); });
+$('#btn-prev').addEventListener('click', () => { revealed = Math.max(revealed - 1, 0); render(); });
+$('#btn-start').addEventListener('click', () => { revealed = 0; render(); });
+$('#btn-end').addEventListener('click', () => { revealed = allEvents.length; render(); });
+document.addEventListener('keydown', (e) => {
+  if (!stepMode || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight') $('#btn-next').click();
+  if (e.key === 'ArrowLeft') $('#btn-prev').click();
+});
+
+$('#btn-how').addEventListener('click', () => $('#how-dialog').showModal());
+
+// remember which JSON <details> the user opened across re-renders
+$('#wire-feed').addEventListener('toggle', (e) => {
+  const key = e.target.dataset?.key;
+  if (!key) return;
+  if (e.target.open) openKeys.add(key);
+  else openKeys.delete(key);
+}, true);
+
+bootstrap().then(render);
+
+</script>
+</body>
+</html>

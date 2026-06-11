@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Janus · AdCP Buyer ⇄ Seller</title>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">
+    <span class="logo">◑</span>
+    <div>
+      <h1>JANUS</h1>
+      <p>AdCP programmatic · buyer agent ⇄ seller agent</p>
+    </div>
+  </div>
+  <div id="phase-strip"></div>
+  <div class="controls">
+    <button id="btn-run" class="primary">▶ Run scenario</button>
+    <label class="step-toggle"><input type="checkbox" id="chk-step" /> Step mode</label>
+    <span id="step-controls" class="hidden">
+      <button id="btn-start" title="Jump to start (replay)">«</button>
+      <button id="btn-prev" title="Previous event">‹</button>
+      <span id="step-pos">0/0</span>
+      <button id="btn-next" title="Next event">›</button>
+      <button id="btn-end" title="Reveal everything">»</button>
+    </span>
+    <button id="btn-reset">Reset</button>
+    <button id="btn-how">How it works</button>
+  </div>
+</header>
+
+<main id="board">
+  <section class="column" id="col-buyer">
+    <div class="col-head buyer-head">
+      <h2>🛒 Janus Buyer Agent</h2>
+      <span class="sub">acts for Voltaic Cycles (advertiser) · :4002</span>
+    </div>
+    <div class="panel" id="panel-buyer-log"><h3>Agent reasoning</h3><div class="body log-body"><em>idle — run the scenario</em></div></div>
+    <div class="panel" id="panel-brief"><h3>1 · Campaign brief</h3><div class="body">
+      <div class="brief-inputs">
+        <textarea id="inp-brief" rows="5" spellcheck="false"></textarea>
+        <label>Budget (USD) <input id="inp-budget" type="number" value="25000" min="11000" step="500" /></label>
+        <p class="hint">Edit the brief, then hit <b>Run scenario</b>. The text travels verbatim inside <code>get_products</code>.</p>
+      </div>
+      <div id="brief-out"></div>
+    </div></div>
+    <div class="panel" id="panel-plan"><h3>Planner → media plan</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-eval"><h3>3 · Product evaluator</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-buy"><h3>4 · Buy manager</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-creatives"><h3>6 · Creative library</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-monitor"><h3>7 · Delivery monitor</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-optimizer"><h3>8 · Optimizer</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-wrap"><h3>9 · Campaign report</h3><div class="body"><em>—</em></div></div>
+  </section>
+
+  <section class="column" id="col-wire">
+    <div class="col-head wire-head">
+      <h2>⇄ The wire — AdCP over MCP (JSON-RPC)</h2>
+      <span class="sub">every message between the two agents, in order</span>
+    </div>
+    <div id="wire-feed"><p class="wire-empty">Protocol traffic will appear here.<br/>Buyer → seller calls, seller → buyer responses &amp; webhooks.</p></div>
+  </section>
+
+  <section class="column" id="col-seller">
+    <div class="col-head seller-head">
+      <h2>🏛 Meridian Sales Agent</h2>
+      <span class="sub">acts for Meridian Media Group (publisher) · :4001</span>
+    </div>
+    <div class="panel" id="panel-seller-log"><h3>Agent reasoning</h3><div class="body log-body"><em>idle — waiting for a buyer</em></div></div>
+    <div class="panel" id="panel-auth"><h3>Gateway · principal auth</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-catalog"><h3>2 · Product catalog</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-orderdesk"><h3>5 · Order desk (human-in-the-loop)</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-review"><h3>6 · Creative review</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-adserver"><h3>7 · Ad server</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-reporting"><h3>Reporting</h3><div class="body"><em>—</em></div></div>
+  </section>
+</main>
+
+<footer id="explain-bar">
+  <span class="tag">●</span><span id="explain-text">Press <b>Run scenario</b> to watch two agents transact a $25k campaign over AdCP — or enable <b>Step mode</b> first to walk through every message yourself.</span>
+</footer>
+
+<dialog id="how-dialog">
+  <article>
+    <h2>How this demo works</h2>
+    <p><b>AdCP (Ad Context Protocol)</b> is the open standard that lets AI agents buy and sell advertising. A <b>buyer agent</b> (working for an advertiser) talks to a <b>seller agent</b> (working for a publisher) using a small set of well-defined tasks carried over MCP or A2A.</p>
+    <div class="arch">
+      <div class="arch-box buyer-tint">
+        <h4>Buyer · Janus (:4002)</h4>
+        <ul><li>Planner — brief → media plan</li><li>Evaluator — scores products</li><li>Buy manager — IO lifecycle</li><li>Creative library</li><li>Delivery monitor + optimizer</li><li>Webhook receiver <code>/webhooks/adcp</code></li></ul>
+      </div>
+      <div class="arch-box wire-tint">
+        <h4>AdCP tasks on the wire</h4>
+        <ul class="mono"><li>get_products</li><li>list_creative_formats</li><li>create_media_buy</li><li>tasks/get + webhook</li><li>sync_creatives</li><li>get_media_buy_delivery</li><li>update_media_buy</li></ul>
+      </div>
+      <div class="arch-box seller-tint">
+        <h4>Seller · Meridian (:4001)</h4>
+        <ul><li>Gateway — token → principal</li><li>Catalog — interprets the brief</li><li>Order desk — human approval</li><li>Creative review — policy gate</li><li>Ad server — avails, reservation, delivery</li><li>Reporting</li></ul>
+      </div>
+    </div>
+    <h3>The 9 phases you'll see</h3>
+    <ol class="phase-list">
+      <li><b>Brief</b> — advertiser gives the buyer agent a goal + $25k budget.</li>
+      <li><b>Discovery</b> — <code>get_products</code>: the brief travels as natural language; the seller interprets it against its own inventory.</li>
+      <li><b>Evaluation</b> — buyer scores each product (channel fit, price vs target, delivery type) and allocates budget.</li>
+      <li><b>Order</b> — <code>create_media_buy</code>: two packages (guaranteed CTV + auction display) in one insertion order.</li>
+      <li><b>Approval</b> — guaranteed inventory ⇒ <code>status: submitted</code>. The seller's order desk (a human, simulated) approves; the buyer learns via <b>webhook</b>, with <code>tasks/get</code> polling as fallback.</li>
+      <li><b>Creatives</b> — <code>sync_creatives</code>: one banner is <b>rejected</b> for an unsubstantiated claim; the buyer agent reads the policy feedback, swaps a compliant variant, re-syncs, and the buy goes <b>active</b>.</li>
+      <li><b>Delivery</b> — the seller's ad server serves 1 flight-day per second; the buyer polls <code>get_media_buy_delivery</code>.</li>
+      <li><b>Optimization</b> — display underpaces at a $7 bid; the buyer raises it to $9.50 + asap pacing via <code>update_media_buy</code>.</li>
+      <li><b>Wrap-up</b> — final, invoiceable numbers vs the plan's KPI.</li>
+    </ol>
+    <p class="dim">Faithful to the AdCP v3 task shapes (envelope statuses <code>completed / submitted / working / failed</code>, product &amp; delivery schemas) with a simplified transport: MCP-flavored JSON-RPC over plain HTTP. Simulation, not real media.</p>
+    <form method="dialog"><button class="primary">Close</button></form>
+  </article>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>

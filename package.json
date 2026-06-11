@@ -1,0 +1,16 @@
+{
+  "name": "janus-adcp-agents",
+  "version": "1.0.0",
+  "description": "Programmatic buyer + seller agents speaking AdCP (Ad Context Protocol), with a live step-by-step protocol dashboard",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node start.js",
+    "verify": "node verify.js",
+    "record": "node record.js",
+    "build:share": "node build-share.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

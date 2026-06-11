@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "janus-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["start.js"],
+      "port": 4000,
+      "autoPort": false
+    }
+  ]
+}
