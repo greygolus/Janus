@@ -17,7 +17,11 @@ import { parseBrief, METROS } from './planner.js';
 
 const BASE_URL = process.env.LLM_BASE_URL || 'http://127.0.0.1:11434';
 const MODEL = process.env.LLM_MODEL || 'gemma3:4b';
-const TIMEOUT_MS = 25000; // first call loads the model into RAM (~5-10s)
+// Warm calls answer in a few seconds; a cold load of the 3.3GB model on CPU
+// can take a minute. warmUpLlm() (called at boot) absorbs the cold load, and
+// keep_alive pins the model in RAM between runs.
+const TIMEOUT_MS = 45000;
+const KEEP_ALIVE = '30m';
 
 // Grammar-safe schema: every field required, 0 / empty = "not stated".
 const SCHEMA = {
@@ -62,6 +66,7 @@ async function askGemma(brief) {
         model: MODEL,
         stream: false,
         format: SCHEMA,
+        keep_alive: KEEP_ALIVE,
         options: { temperature: 0 },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
@@ -161,17 +166,100 @@ function normalize(raw, formBudget) {
   };
 }
 
-// The entry point the agent uses: Gemma when available, rules otherwise.
+// Merge strategy: the regex rules are high-precision on canonical phrasings
+// (and own "only"/"no X" exclusions), so they win wherever they found an
+// explicit value. Gemma fills everything the rules couldn't see — nicknames
+// ("the Windy City"), word durations ("a fortnight"), unsigned amounts
+// ("20k dollars") — and those contributions are tagged "(via Gemma)".
+function mergeParses(rules, gem) {
+  const pick = (src, prefix) => src.understood.find((u) => u.startsWith(prefix));
+  const understood = [];
+  const out = { ...rules };
+
+  out.subject_found = rules.subject_found || gem.subject_found;
+  if (pick(gem, 'subject:')) understood.push(pick(gem, 'subject:'));
+
+  if (rules.explicit.duration) {
+    understood.push(pick(rules, 'flight:'));
+  } else if (gem.explicit.duration) {
+    out.flight_days = gem.flight_days;
+    understood.push(`${pick(gem, 'flight:')} (via Gemma)`);
+  } else {
+    understood.push('flight: not specified → defaulting to 14 days');
+  }
+
+  if (rules.explicit.budget) {
+    understood.push(pick(rules, 'budget:'));
+  } else if (gem.explicit.budget) {
+    out.budget = gem.budget;
+    out.budget_source = 'brief text';
+    understood.push(`${pick(gem, 'budget:')} (via Gemma)`);
+  } else {
+    understood.push(pick(rules, 'budget:')); // the "form field" note
+  }
+
+  // Geography: union, DMA-deduped — the rules never produce false positives,
+  // and Gemma adds cities the regexes can't recognize.
+  out.metros = [...rules.metros];
+  const gemmaAdds = [];
+  for (const m of gem.metros) {
+    if (!out.metros.some((x) => x.code === m.code)) {
+      out.metros.push(m);
+      gemmaAdds.push(m.name);
+    }
+  }
+  out.national = out.metros.length === 0;
+  understood.push(
+    out.metros.length
+      ? `geo: ${out.metros.map((m) => `${m.name} (DMA ${m.code})`).join(', ')}${gemmaAdds.length ? ` — ${gemmaAdds.join(', ')} via Gemma` : ''}`
+      : pick(gem, 'geo:') || pick(rules, 'geo:'),
+  );
+
+  // Channels: exclusions/"only" are precision rules — trust the rules parser
+  // whenever it found explicit channels; otherwise take Gemma's reading.
+  if (rules.explicit.channels) {
+    out.channels = rules.channels;
+    understood.push(pick(rules, 'channels:'));
+  } else if (gem.explicit.channels) {
+    out.channels = gem.channels;
+    understood.push(`${pick(gem, 'channels:')} (via Gemma)`);
+  } else {
+    out.channels = rules.channels; // both defaulted
+    understood.push(pick(rules, 'channels:'));
+  }
+
+  out.split = rules.split ?? gem.split;
+  if (out.split) understood.push(pick(rules, 'split:') || `${pick(gem, 'split:')} (via Gemma)`);
+  out.target_blended_cpm = rules.target_blended_cpm ?? gem.target_blended_cpm;
+  if (out.target_blended_cpm != null) understood.push(pick(rules, 'efficiency:') || `${pick(gem, 'efficiency:')} (via Gemma)`);
+  out.goal_override = rules.goal_override ?? gem.goal_override;
+  if (out.goal_override != null) understood.push(pick(rules, 'goal:') || `${pick(gem, 'goal:')} (via Gemma)`);
+
+  out.warnings = [...new Set([...rules.warnings, ...gem.warnings])];
+  out.understood = understood.filter(Boolean);
+  out.explicit = {
+    duration: rules.explicit.duration || gem.explicit.duration,
+    channels: rules.explicit.channels || gem.explicit.channels,
+    geo: rules.explicit.geo || gem.explicit.geo || out.metros.length > 0,
+    budget: rules.explicit.budget || gem.explicit.budget,
+  };
+  return out;
+}
+
+// The entry point the agent uses: Gemma cross-checked with rules when
+// available, rules alone otherwise.
 export async function parseBriefSmart(brief, formBudget) {
+  const rules = parseBrief(brief, formBudget);
   if (process.env.LLM_DISABLE === '1') {
-    return { ...parseBrief(brief, formBudget), engine: 'rules parser (LLM disabled)' };
+    return { ...rules, engine: 'rules parser (LLM disabled)' };
   }
   try {
     const raw = await askGemma(brief);
-    return { ...normalize(raw, formBudget), engine: `Gemma (${MODEL}, local via Ollama)` };
+    const gem = normalize(raw, formBudget);
+    return { ...mergeParses(rules, gem), engine: `Gemma (${MODEL}, local) + rules cross-check` };
   } catch (err) {
     const reason = err.name === 'AbortError' ? 'timed out' : err.cause?.code === 'ECONNREFUSED' ? 'Ollama not running' : err.message;
-    return { ...parseBrief(brief, formBudget), engine: `rules parser (Gemma unavailable: ${reason})` };
+    return { ...rules, engine: `rules parser (Gemma unavailable: ${reason})` };
   }
 }
 
@@ -181,6 +269,6 @@ export function warmUpLlm() {
   fetch(`${BASE_URL}/api/chat`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, stream: false, messages: [{ role: 'user', content: 'ok' }], options: { num_predict: 1 } }),
+    body: JSON.stringify({ model: MODEL, stream: false, keep_alive: KEEP_ALIVE, messages: [{ role: 'user', content: 'ok' }], options: { num_predict: 1 } }),
   }).catch(() => { /* Ollama not running — fallback will handle it */ });
 }
