@@ -5,9 +5,11 @@ import { createApp, sendJson, readJson } from '../lib/http.js';
 import { createBus } from '../lib/bus.js';
 import { URLS, WEBHOOK_SECRET } from '../lib/config.js';
 import { runScenario, DEFAULT_INPUT } from './agent.js';
+import { warmUpLlm } from './llm.js';
 
 export async function startBuyer({ port }) {
   const bus = createBus({ actor: 'buyer', hubUrl: URLS.hub });
+  warmUpLlm(); // load Gemma into RAM in the background so the first Run is fast
 
   const state = {
     running: false,

@@ -27,7 +27,8 @@ import { rpc, callTool } from '../lib/rpc.js';
 import { id, sleep, round2 } from '../lib/ids.js';
 import { URLS, BUYER_AUTH_TOKEN, SIM } from '../lib/config.js';
 import { ADVERTISER, CREATIVE_LIBRARY, findCreative, findAlternative } from './creatives.js';
-import { parseBrief } from './planner.js';
+import { parseBriefSmart } from './llm.js';
+import { missingInfo } from './planner.js';
 
 export const DEFAULT_INPUT = {
   brief:
@@ -78,15 +79,29 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
 
   // ── 1 · BRIEF ────────────────────────────────────────────────────────────
   await phase('brief', 'Phase 1 · Campaign brief', 'The advertiser hands the buyer agent a goal, a budget, and constraints — all parsed from the brief text.');
-  const parsed = parseBrief(input.brief, Math.max(0, Number(input.budget) || 0));
+  const parsed = await parseBriefSmart(input.brief, Math.max(0, Number(input.budget) || 0));
   const budget = parsed.budget;
   await panel('brief', 'brief', {
     advertiser: ADVERTISER.name, product: ADVERTISER.product, budget, currency: 'USD', budget_source: parsed.budget_source,
     flight_days: parsed.flight_days, brief: input.brief, po_number: input.po_number,
   }, 'Brief received', `${ADVERTISER.name} briefs the agent: ${money(budget)} over ${parsed.flight_days} days.`);
 
-  await t('brief', `Brief parsed — ${parsed.understood.length} parameters understood`,
+  await t('brief', `Brief parsed by ${parsed.engine} — ${parsed.understood.length} parameters understood`,
     parsed.understood.join(' · ') + (parsed.warnings.length ? ` — Heads-up: ${parsed.warnings.join('; ')}.` : ''));
+
+  // Completeness gate: the agent does not spend money on guesses. If the
+  // brief is missing required information, stop and ask for it.
+  const missing = missingInfo(parsed);
+  if (missing.length) {
+    await t('brief', 'Brief incomplete — holding the buy',
+      `I won't place budget on defaults I had to guess. Still needed: ${missing.map((m, i) => `(${i + 1}) ${m.need} — e.g. "${m.example}"`).join('  ')}. Add ${missing.length === 1 ? 'it' : 'them'} to the brief and press Run again.`);
+    await bus.emit({
+      lane: 'wire', phase: 'brief', kind: 'system', title: 'scenario.input_required',
+      note: `✋ Need more before buying: ${missing.map((m) => m.need).join(' · ')}. Edit the brief and run again.`,
+      data: { missing },
+    });
+    return;
+  }
 
   const channels = parsed.channels;
   const bothCore = channels.includes('ctv') && channels.includes('display');

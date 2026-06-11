@@ -16,7 +16,7 @@
 //   CPM cap         "keep CPM under $14", "max $20 cpm"
 //   impression goal "2 million impressions", "500k impressions"
 
-const METROS = [
+export const METROS = [
   { code: '501', name: 'New York', rx: /\bnew york\b|\bnyc\b|\bmanhattan\b|\bbrooklyn\b/i },
   { code: '602', name: 'Chicago', rx: /\bchicago\b/i },
   { code: '803', name: 'Los Angeles', rx: /\blos angeles\b/i, rxCs: /\bLA\b/ },
@@ -92,6 +92,7 @@ export function parseBrief(brief, formBudget) {
   const hasDisplay = /\b(display|banners?|news[- ]?sites?|web ads?)\b/i.test(brief);
   const hasAudio = /\b(audio|podcasts?)\b/i.test(brief);
   let channels = [hasCtv && 'ctv', hasDisplay && 'display', hasAudio && 'audio'].filter(Boolean);
+  const channelsExplicit = channels.length > 0;
   const only = brief.match(/\b(ctv|video|streaming|display|audio|podcast)[- ]only\b/i) || brief.match(/\bonly\s+(ctv|video|streaming|display|audio|podcast)s?\b/i);
   if (only) {
     const ch = /display/i.test(only[1]) ? 'display' : /audio|podcast/i.test(only[1]) ? 'audio' : 'ctv';
@@ -146,5 +147,30 @@ export function parseBrief(brief, formBudget) {
     }
   }
 
-  return { flight_days, budget, budget_source, metros, national: metros.length === 0, channels, split, target_blended_cpm, goal_override, understood, warnings };
+  // ── campaign subject — can we even tell what's being advertised? ──
+  const subject_found =
+    /\b(launch|campaign|promot\w*|advertis\w*|awareness|brand|product|sale|reach\b|introduc\w*|drive (?:traffic|sales|signups)|e-?bike|app\b|store)\b/i.test(brief);
+
+  return {
+    flight_days, budget, budget_source, metros, national: metros.length === 0, channels, split,
+    target_blended_cpm, goal_override, understood, warnings, subject_found,
+    explicit: {
+      duration: !!dur,
+      channels: channelsExplicit,
+      geo: metros.length > 0 || wantsNational,
+      budget: budget_source === 'brief text',
+    },
+  };
+}
+
+// What a brief must contain before the agent will commit budget.
+// Returns the gaps (empty array = good to buy). Used by the agent as a
+// hard gate: missing info means ASK, never silently default.
+export function missingInfo(parsed) {
+  const missing = [];
+  if (!parsed.subject_found) missing.push({ need: 'what we are advertising', example: 'Launch campaign for the EcoRide One commuter e-bike' });
+  if (!parsed.explicit?.duration) missing.push({ need: 'flight length', example: 'over a 2-week flight / for 21 days' });
+  if (!parsed.explicit?.channels) missing.push({ need: 'channels', example: 'CTV video lead with news-site display / display only' });
+  if (!parsed.explicit?.geo) missing.push({ need: 'geography', example: 'in Chicago and New York / nationwide' });
+  return missing;
 }

@@ -17,14 +17,16 @@ every internal system, and every decision, step by step.
 
 No npm dependencies. Everything is plain Node (≥18) and vanilla browser JS.
 
-> **Is there an AI model inside?** No — by design. Both agents run on deterministic,
-> inspectable logic (a rule-based planner, a scoring matrix, regex policy checks, a
-> seeded delivery simulation), so every run is free, offline, and reproducible. The
-> "reasoning" lines are templated explanations of those rules firing. AdCP itself is
-> model-agnostic: in production you'd put an LLM (e.g. Claude) behind the very same
-> task calls — interpret the brief, rank products, draft the optimization — without
-> changing one byte of the protocol layer. The seams are marked in
-> `buyer/agent.js` (planner/evaluator) and `seller/catalog.js` (`matchProducts`).
+> **Is there an AI model inside?** Optionally — **Gemma 3 (local, free) parses the
+> brief** when an [Ollama](https://ollama.com) server is running (`buyer/llm.js`,
+> constrained JSON-schema decoding, so it can't return malformed plans). Without
+> Ollama the agents fall back to deterministic rules automatically, and everything
+> else (scoring matrix, policy checks, seeded delivery sim) stays rule-based and
+> reproducible. The buyer's log always names the engine: "Brief parsed by Gemma
+> (gemma3:4b, local via Ollama)" vs "…by rules parser". Setup: install Ollama, then
+> `ollama pull gemma3:4b`. Config: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_DISABLE=1`.
+> AdCP itself is model-agnostic — the other seam (product ranking, optimization
+> rationale) is marked in `buyer/agent.js` and `seller/catalog.js` (`matchProducts`).
 
 ## Quickstart
 
@@ -53,8 +55,10 @@ travels verbatim inside `get_products`.
 | `keep CPM under $14` | efficiency KPI, tracked in the wrap-up |
 | `2 million impressions` | explicit reach goal, with an honesty note if the budget can't buy it |
 
-Every extracted parameter is shown in the buyer's reasoning log ("Brief parsed — N
-parameters understood"), and the parser is the marked seam where an LLM would slot in.
+Every extracted parameter is shown in the buyer's reasoning log ("Brief parsed by
+&lt;engine&gt; — N parameters understood"). With Ollama running, Gemma does the parsing and
+also handles phrasings the rules can't ("a fortnight in the Windy City"); otherwise
+the deterministic rules parser takes over seamlessly.
 
 **Any budget works** — the buyer adapts its plan to what the inventory can actually
 absorb: below CTV minimums it goes display-only ($2k); mid budgets trigger

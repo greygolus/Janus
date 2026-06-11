@@ -38,7 +38,7 @@ function freshState() {
     review: {}, // creative_id → review state
     wire: [], wireByRef: new Map(),
     lastNote: 'Waiting…', lastEvent: null,
-    done: false, error: null,
+    done: false, error: null, needsInput: null,
   };
 }
 
@@ -80,6 +80,7 @@ function applyEvent(S, evt) {
     case 'system':
       if (evt.title === 'scenario.complete') S.done = true;
       if (evt.title === 'scenario.error') S.error = evt.note;
+      if (evt.title === 'scenario.input_required') S.needsInput = evt.note;
       break;
   }
   return S;
@@ -301,14 +302,16 @@ function render() {
   } else {
     const note = S.error
       ? `⚠ ${S.error}`
-      : S.done && revealed === allEvents.length
-        ? `✅ Scenario complete — ${S.lastNote}`
-        : S.lastNote;
+      : S.needsInput
+        ? S.needsInput
+        : S.done && revealed === allEvents.length
+          ? `✅ Scenario complete — ${S.lastNote}`
+          : S.lastNote;
     $('#explain-text').textContent = note;
   }
-  $('#explain-bar .tag').style.color = S.error ? 'var(--bad)' : S.done ? 'var(--ok)' : 'var(--wire)';
+  $('#explain-bar .tag').style.color = S.error ? 'var(--bad)' : S.needsInput ? 'var(--warn)' : S.done ? 'var(--ok)' : 'var(--wire)';
 
-  if (S.done || S.error) setRunning(false);
+  if (S.done || S.error || S.needsInput) setRunning(false);
 
   // keep the wire pinned to the latest message
   const wireCol = $('#col-wire');
