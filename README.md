@@ -44,9 +44,31 @@ travels verbatim inside `get_products`.
 absorb: below CTV minimums it goes display-only ($2k); mid budgets trigger
 minimum-spend repair ($12k → CTV raised to its $10k floor); large display budgets
 widen targeting metro → national ($250k); and beyond the seller's total flight
-capacity (~$360k) it places the maximum and flags the remainder as **unplaced**,
+capacity it places the maximum and flags the remainder as **unplaced**,
 explaining that production buyers would split across additional sellers. Budgets
 under every product minimum (< $1k) are declined with a clear message.
+
+**The brief is the steering wheel.** The agent parses the text and everything it
+finds drives the actual buy — the flight length lands on the insertion order as
+`start_time`/`end_time` (the seller derives its flight from those dates), cities
+become DMA targeting overlays, and budgets written in the brief override the form
+field. Phase 1 shows a "Brief parsed — N parameters understood" line listing
+exactly what it read. Supported phrases:
+
+| You write… | The agent does… |
+|---|---|
+| `3 weeks`, `10 days`, `two-week flight`, `1 month` | sets the flight (3–56 days; IO dates carry it) |
+| `$40k`, `budget of 30,000`, `$1.2m` | sets the budget (overrides the form field) |
+| `Los Angeles and Seattle`, `NYC`, `Miami`… (~16 metros) | metro DMA targeting overlays |
+| `nationwide` / no cities mentioned | national (US) targeting |
+| `display only`, `ctv only`, `no display`, `podcast` | channel selection (audio surfaces a no-asset warning) |
+| `70/30`, `70% ctv`, `30% display` | budget split |
+| `keep CPM under $14`, `max $20 cpm` | blended eCPM target (KPI scored against it) |
+| `2 million impressions`, `500k impressions` | explicit reach goal (attainment reported against it, with an honesty note if the budget can't buy it) |
+
+The parser is deliberately rule-based (`buyer/planner.js`) so the demo stays free,
+offline, and reproducible — it's the exact seam where an LLM would slot in for
+open-ended understanding, with the same output contract.
 
 ## Sharing the demo
 

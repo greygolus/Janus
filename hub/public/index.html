@@ -42,7 +42,7 @@
       <div class="brief-inputs">
         <textarea id="inp-brief" rows="5" spellcheck="false"></textarea>
         <label>Budget (USD) <input id="inp-budget" type="number" value="25000" min="1000" step="500" /></label>
-        <p class="hint">Edit the brief, then hit <b>Run scenario</b>. The text travels verbatim inside <code>get_products</code>.</p>
+        <p class="hint">The agent <b>parses this text</b> — try “3 weeks”, “$40k budget”, “Los Angeles and Seattle”, “nationwide”, “display only”, “70% ctv”, “keep CPM under $14”, “2 million impressions”. It also travels verbatim inside <code>get_products</code>. Budget field is the fallback when no $ amount is written.</p>
       </div>
       <div id="brief-out"></div>
     </div></div>
@@ -102,7 +102,7 @@
     </div>
     <h3>The 9 phases you'll see</h3>
     <ol class="phase-list">
-      <li><b>Brief</b> — advertiser gives the buyer agent a goal + $25k budget.</li>
+      <li><b>Brief</b> — advertiser gives the buyer agent a goal in plain English; the agent parses budget, flight length, cities, channels, splits, CPM caps, and impression goals out of the text.</li>
       <li><b>Discovery</b> — <code>get_products</code>: the brief travels as natural language; the seller interprets it against its own inventory.</li>
       <li><b>Evaluation</b> — buyer scores each product (channel fit, price vs target, delivery type) and allocates budget.</li>
       <li><b>Order</b> — <code>create_media_buy</code>: two packages (guaranteed CTV + auction display) in one insertion order.</li>

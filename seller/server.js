@@ -156,10 +156,17 @@ export async function startSeller({ port }) {
           kind: findFormat(p.format_ids[0])?.type || 'display',
         });
       }
+      // Flight length comes from the IO dates, like a real insertion order.
+      const startMs = !args.start_time || args.start_time === 'asap' ? Date.now() : Date.parse(args.start_time);
+      const endMs = Date.parse(args.end_time);
+      if (!Number.isFinite(endMs) || endMs <= startMs) {
+        errors.push({ code: 'INVALID_FLIGHT', message: 'end_time must be a valid ISO date after start_time', field: 'end_time' });
+      }
       if (errors.length) return env('failed', { errors }, { message: 'create_media_buy rejected — fix the listed fields and retry.' });
+      const flightDays = Math.min(60, Math.max(1, Math.round((endMs - startMs) / 86400000)));
 
       // ---- avails check against the ad server ----
-      const avails = packages.map((p) => adserver.checkAvails(p));
+      const avails = packages.map((p) => adserver.checkAvails(p, flightDays));
       bus.emit({
         lane: 'seller',
         phase: 'order',
@@ -177,6 +184,7 @@ export async function startSeller({ port }) {
         account_id: account.account_id,
         brand: args.brand,
         po_number: args.po_number,
+        flightDays,
         packages,
         webhook_url: args.webhook_url,
       };

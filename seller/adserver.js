@@ -15,11 +15,14 @@ const AUCTION = {
   curve: 1.8, // steeper-than-linear: low bids win disproportionately few auctions
 };
 
-export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
+export function createAdServer({ bus, flightDays: defaultFlightDays, tickMs, onBuyCompleted }) {
   let simDay = 0;
   let timer = null;
   let rng = seededRng(1337);
   const mediaBuys = new Map();
+  // Flight length is per media buy (derived from the IO dates by the agent
+  // layer); the constructor value is only a fallback.
+  const activeFlightDays = () => [...mediaBuys.values()][0]?.flightDays ?? defaultFlightDays;
 
   // How many auction requests/day this line item can even see, given its
   // product's audience size and whether the buy is metro-targeted.
@@ -42,11 +45,11 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
     return round2(floor + 0.55 * ((pkg.bid_price ?? floor) - floor));
   }
 
-  function checkAvails(pkg) {
+  function checkAvails(pkg, days = defaultFlightDays) {
     const { product_id, pricing, budget } = pkg;
     const product = findProduct(product_id);
     if (product.delivery_type === 'guaranteed') {
-      const capacity = product.daily_avail_impressions * flightDays * 0.85;
+      const capacity = product.daily_avail_impressions * days * 0.85;
       const needed = Math.round((budget / pricing.price) * 1000);
       return { ok: needed <= capacity, product_id, requested_impressions: needed, available_impressions: Math.round(capacity) };
     }
@@ -55,11 +58,11 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
     const requests = requestsFor(pkg);
     const maxDailySpend = (requests * AUCTION.maxWinRate * (pricing.price_guidance?.p75 ?? pricing.floor_price * 1.7)) / 1000;
     return {
-      ok: budget <= maxDailySpend * flightDays,
+      ok: budget <= maxDailySpend * days,
       product_id,
       requested_impressions: null,
-      available_impressions: Math.round(requests * AUCTION.maxWinRate * flightDays),
-      estimated_max_spend: Math.round(maxDailySpend * flightDays),
+      available_impressions: Math.round(requests * AUCTION.maxWinRate * days),
+      estimated_max_spend: Math.round(maxDailySpend * days),
     };
   }
 
@@ -71,6 +74,7 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
       po_number: spec.po_number || null,
       status: 'pending_creatives',
       revision: 1,
+      flightDays: spec.flightDays || defaultFlightDays,
       created_at: new Date().toISOString(),
       confirmed_at: new Date().toISOString(),
       start_day: null, // sim day the buy went active
@@ -156,16 +160,17 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
 
   function deliverDay(buy) {
     const elapsed = simDay - buy.start_day; // 1-based day of this buy's flight
+    const days = buy.flightDays;
     for (const pkg of buy.packages) {
       if (pkg.paused || pkg.delivery_status === 'completed') continue;
       let impressions = 0;
       let price = 0;
       if (pkg.delivery_type === 'guaranteed') {
         price = pkg.pricing.price;
-        const dailyGoal = pkg.goal_impressions / flightDays;
+        const dailyGoal = pkg.goal_impressions / days;
         impressions = Math.round(dailyGoal * jitter());
         const remaining = pkg.goal_impressions - pkg.delivered.impressions;
-        if (elapsed >= flightDays) impressions = remaining; // make the guarantee exact
+        if (elapsed >= days) impressions = remaining; // make the guarantee exact
         impressions = Math.min(impressions, remaining);
       } else {
         impressions = Math.round(requestsFor(pkg) * winRate(pkg) * jitter());
@@ -173,7 +178,7 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
         const remainingBudget = pkg.budget - pkg.delivered.spend;
         if (pkg.pacing === 'even') {
           // Budget pacing throttle: don't let a hot line burn the budget early.
-          const remDays = Math.max(1, flightDays - elapsed + 1);
+          const remDays = Math.max(1, days - elapsed + 1);
           const dailyCap = (1.15 * remainingBudget) / remDays;
           impressions = Math.min(impressions, Math.floor((dailyCap / price) * 1000));
         }
@@ -194,7 +199,7 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
       if (budgetDone || goalDone) pkg.delivery_status = 'completed';
     }
 
-    const flightOver = elapsed >= flightDays;
+    const flightOver = elapsed >= days;
     const allDone = buy.packages.every((p) => p.delivery_status === 'completed' || p.paused);
     if (flightOver || allDone) {
       buy.status = 'completed';
@@ -216,7 +221,7 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
       phase: 'delivery',
       kind: 'state',
       simDay,
-      title: `Ad server: day ${Math.min(simDay, flightDays)} of ${flightDays}`,
+      title: `Ad server: day ${Math.min(simDay, activeFlightDays())} of ${activeFlightDays()}`,
       note: `Ad server served ~${servedToday.toLocaleString()} impressions across active line items on simulated day ${simDay}.`,
       data: { panel: 'adserver', data: snapshot() },
     });
@@ -249,8 +254,8 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
   // -------------------------------------------------------------- reporting
 
   function pacingIndex(pkg, buy) {
-    const elapsed = Math.min(Math.max(simDay - buy.start_day, 1), flightDays);
-    const planned = (pkg.budget * elapsed) / flightDays;
+    const elapsed = Math.min(Math.max(simDay - buy.start_day, 1), buy.flightDays);
+    const planned = (pkg.budget * elapsed) / buy.flightDays;
     return planned > 0 ? round2(pkg.delivered.spend / planned) : 1;
   }
 
@@ -300,19 +305,20 @@ export function createAdServer({ bus, flightDays, tickMs, onBuyCompleted }) {
       totals: { ...totals, ctr: totals.impressions ? round2((totals.clicks / totals.impressions) * 10000) / 100 : 0 },
       by_package,
       daily_breakdown: [...daily.values()].sort((a, b) => a.day - b.day),
-      days_elapsed: buy.start_day === null ? 0 : Math.min(Math.max(simDay - buy.start_day, 0), flightDays),
-      flight_days: flightDays,
+      days_elapsed: buy.start_day === null ? 0 : Math.min(Math.max(simDay - buy.start_day, 0), buy.flightDays),
+      flight_days: buy.flightDays,
     };
   }
 
   function snapshot() {
     return {
-      simDay: Math.min(simDay, flightDays),
-      flightDays,
+      simDay: Math.min(simDay, activeFlightDays()),
+      flightDays: activeFlightDays(),
       buys: [...mediaBuys.values()].map((buy) => ({
         media_buy_id: buy.media_buy_id,
         status: buy.status,
         revision: buy.revision,
+        flight_days: buy.flightDays,
         packages: buy.packages.map((pkg) => ({
           package_id: pkg.package_id,
           product_name: pkg.product_name,

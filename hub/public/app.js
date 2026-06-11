@@ -116,7 +116,8 @@ function renderPanels(S) {
 
   $('#brief-out').innerHTML = P.brief ? kv([
     ['Advertiser', esc(P.brief.advertiser)], ['Product', esc(P.brief.product)],
-    ['Budget', `${money(P.brief.budget)} / ${P.brief.flight_days} days`], ['PO', esc(P.brief.po_number)],
+    ['Budget', `${money(P.brief.budget)} <span style="color:var(--dim)">(${esc(P.brief.budget_source || 'form field')})</span>`],
+    ['Flight', `${P.brief.flight_days} days`], ['PO', esc(P.brief.po_number)],
   ]) : '';
 
   $('#panel-plan .body').innerHTML = P.plan ? kv([

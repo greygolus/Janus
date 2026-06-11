@@ -1,19 +1,19 @@
 {
- "recorded_at": "2026-06-11T15:00:52.305Z",
+ "recorded_at": "2026-06-11T16:08:03.667Z",
  "events": [
   {
    "actor": "buyer",
-   "ts": 1781190031085,
+   "ts": 1781194062466,
    "lane": "wire",
    "phase": "brief",
    "kind": "phase",
    "title": "Phase 1 · Campaign brief",
-   "note": "The advertiser hands the buyer agent a goal, a budget, and constraints.",
+   "note": "The advertiser hands the buyer agent a goal, a budget, and constraints — all parsed from the brief text.",
    "seq": 1
   },
   {
    "actor": "buyer",
-   "ts": 1781190031087,
+   "ts": 1781194062467,
    "lane": "buyer",
    "phase": "brief",
    "kind": "state",
@@ -26,6 +26,7 @@
      "product": "EcoRide One commuter e-bike",
      "budget": 25000,
      "currency": "USD",
+     "budget_source": "form field",
      "flight_days": 14,
      "brief": "Launch campaign for the EcoRide One commuter e-bike. Reach eco-conscious urban commuters in Chicago and New York with streaming CTV video as the lead channel and news-site display for frequency. Awareness goal: maximize quality reach over a 2-week flight. Premium, brand-safe environments only.",
      "po_number": "PO-VLT-2026-0611"
@@ -35,17 +36,27 @@
   },
   {
    "actor": "buyer",
-   "ts": 1781190031089,
+   "ts": 1781194062469,
    "lane": "buyer",
    "phase": "brief",
    "kind": "thought",
-   "title": "Media plan derived",
-   "note": "Planner reads the brief: channels [ctv + display], desired split ctv 60% ($15,000) · display 40% ($10,000). Preliminary goal ≥ 1,560,000 impressions, geo focus Chicago + NYC. Final allocation depends on what inventory discovery returns.",
+   "title": "Brief parsed — 4 parameters understood",
+   "note": "flight: 14 days · budget: $25,000 (form field — no amount found in the brief) · geo: New York (DMA 501), Chicago (DMA 602) · channels: ctv + display",
    "seq": 3
   },
   {
    "actor": "buyer",
-   "ts": 1781190031090,
+   "ts": 1781194062472,
+   "lane": "buyer",
+   "phase": "brief",
+   "kind": "thought",
+   "title": "Media plan derived",
+   "note": "Planner turns the parsed brief into a plan: 14-day flight, split ctv 60% ($15,000) · display 40% ($10,000), geo New York (DMA 501) + Chicago (DMA 602). Preliminary goal ≥ 1,560,000 impressions. Final allocation depends on what inventory discovery returns.",
+   "seq": 4
+  },
+  {
+   "actor": "buyer",
+   "ts": 1781194062473,
    "lane": "buyer",
    "phase": "brief",
    "kind": "state",
@@ -53,6 +64,7 @@
    "data": {
     "panel": "plan",
     "data": {
+     "flight_days": 14,
      "channels": [
       "ctv",
       "display"
@@ -65,35 +77,36 @@
       "ctv": 35,
       "display": 12
      },
+     "target_blended_cpm": 16,
      "goal_impressions": 1560000,
      "geo": [
-      "Chicago (DMA 602)",
-      "New York (DMA 501)"
+      "New York (DMA 501)",
+      "Chicago (DMA 602)"
      ],
-     "kpi": "Awareness — maximize quality reach; CTV completion rate ≥ 90%"
+     "kpi": "Awareness — maximize quality reach; blended eCPM ≤ $16"
     }
    },
-   "seq": 4
+   "seq": 5
   },
   {
    "actor": "buyer",
-   "ts": 1781190031091,
+   "ts": 1781194062474,
    "lane": "wire",
    "phase": "discovery",
    "kind": "phase",
    "title": "Phase 2 · Discovery",
    "note": "Buyer connects to the sales agent and asks for products matching the brief.",
-   "seq": 5
+   "seq": 6
   },
   {
    "actor": "buyer",
-   "ts": 1781190031092,
+   "ts": 1781194062474,
    "lane": "wire",
    "phase": "discovery",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "initialize",
-   "ref": "call_052a7a090d",
+   "ref": "call_5651ef1cee",
    "compact": false,
    "title": "→ initialize",
    "note": "MCP handshake: agree on protocol version and capabilities.",
@@ -107,17 +120,17 @@
      }
     }
    },
-   "seq": 6
+   "seq": 7
   },
   {
    "actor": "buyer",
-   "ts": 1781190031094,
+   "ts": 1781194062476,
    "lane": "wire",
    "phase": "discovery",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "initialize",
-   "ref": "call_052a7a090d",
+   "ref": "call_5651ef1cee",
    "compact": false,
    "ms": 1,
    "title": "← initialize [ok]",
@@ -133,17 +146,17 @@
      "tools": {}
     }
    },
-   "seq": 7
+   "seq": 8
   },
   {
    "actor": "buyer",
-   "ts": 1781190031095,
+   "ts": 1781194062478,
    "lane": "wire",
    "phase": "discovery",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "tools/list",
-   "ref": "call_bda56490ec",
+   "ref": "call_e29d32722f",
    "compact": false,
    "title": "→ tools/list",
    "note": "Capability discovery: which AdCP tasks does this sales agent support?",
@@ -151,19 +164,19 @@
     "method": "tools/list",
     "params": {}
    },
-   "seq": 8
+   "seq": 9
   },
   {
    "actor": "buyer",
-   "ts": 1781190031097,
+   "ts": 1781194062479,
    "lane": "wire",
    "phase": "discovery",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "tools/list",
-   "ref": "call_bda56490ec",
+   "ref": "call_e29d32722f",
    "compact": false,
-   "ms": 1,
+   "ms": 0,
    "title": "← tools/list [ok]",
    "note": "",
    "data": {
@@ -212,27 +225,27 @@
      }
     ]
    },
-   "seq": 9
+   "seq": 10
   },
   {
    "actor": "buyer",
-   "ts": 1781190031097,
+   "ts": 1781194062480,
    "lane": "buyer",
    "phase": "discovery",
    "kind": "thought",
    "title": "Capability check passed",
    "note": "Seller offers 6 AdCP tasks — all 5 required for this campaign are present (get_products, create_media_buy, sync_creatives, get_media_buy_delivery, update_media_buy).",
-   "seq": 10
+   "seq": 11
   },
   {
    "actor": "buyer",
-   "ts": 1781190031098,
+   "ts": 1781194062480,
    "lane": "wire",
    "phase": "discovery",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "get_products",
-   "ref": "call_d2bfc42ba5",
+   "ref": "call_e879b258b7",
    "compact": false,
    "title": "→ get_products",
    "note": "The brief travels as natural language — the SELLER interprets it against its own inventory. No taxonomy mapping needed.",
@@ -263,16 +276,16 @@
      }
     }
    },
-   "seq": 11
+   "seq": 12
   },
   {
    "actor": "seller",
-   "ts": 1781190031099,
+   "ts": 1781194062481,
    "lane": "seller",
    "phase": "discovery",
    "kind": "state",
    "title": "Principal authenticated",
-   "note": "Token verified → principal 'Janus Buyer Agent' buying on behalf of Voltaic Cycles. Context ctx_7cf10279be opened.",
+   "note": "Token verified → principal 'Janus Buyer Agent' buying on behalf of Voltaic Cycles. Context ctx_0efeecd1b9 opened.",
    "data": {
     "panel": "auth",
     "data": {
@@ -281,28 +294,28 @@
      "advertiser_domain": "voltaiccycles.example",
      "agent": "Janus Buyer Agent",
      "token_masked": "…_janus",
-     "context_id": "ctx_7cf10279be"
+     "context_id": "ctx_0efeecd1b9"
     }
    },
-   "seq": 12
+   "seq": 13
   },
   {
    "actor": "buyer",
-   "ts": 1781190031099,
+   "ts": 1781194062482,
    "lane": "wire",
    "phase": "discovery",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "get_products",
-   "ref": "call_d2bfc42ba5",
+   "ref": "call_e879b258b7",
    "compact": false,
    "ms": 1,
    "title": "← get_products [completed]",
    "note": "Returning 4 products relevant to the brief for Voltaic Cycles.",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_f0393c9c38",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_3c71e21148",
     "status": "completed",
     "message": "Returning 4 products relevant to the brief for Voltaic Cycles.",
     "products": [
@@ -518,41 +531,41 @@
      "prod_podcast_midroll excluded: channel 'audio' not in requested channels [ctv, display]"
     ]
    },
-   "seq": 13
+   "seq": 14
   },
   {
    "actor": "buyer",
-   "ts": 1781190031101,
+   "ts": 1781194062484,
    "lane": "buyer",
    "phase": "discovery",
    "kind": "thought",
    "title": "4 products returned",
    "note": "Seller matched the brief to 4 products and explained why each is relevant (brief_relevance). 1 products were excluded by my filters (channel or budget minimums).",
-   "seq": 14
+   "seq": 15
   },
   {
    "actor": "seller",
-   "ts": 1781190031099,
+   "ts": 1781194062481,
    "lane": "seller",
    "phase": "discovery",
    "kind": "thought",
    "title": "Interpreting buyer brief",
    "note": "Sales agent parses the natural-language brief against 5 catalog products, applying structured filters (channels, budget).",
-   "seq": 15
+   "seq": 16
   },
   {
    "actor": "buyer",
-   "ts": 1781190031102,
+   "ts": 1781194062485,
    "lane": "wire",
    "phase": "evaluation",
    "kind": "phase",
    "title": "Phase 3 · Evaluation",
    "note": "Buyer scores each product, then solves a capacity-aware allocation.",
-   "seq": 16
+   "seq": 17
   },
   {
    "actor": "seller",
-   "ts": 1781190031099,
+   "ts": 1781194062481,
    "lane": "seller",
    "phase": "discovery",
    "kind": "state",
@@ -609,11 +622,11 @@
      ]
     }
    },
-   "seq": 17
+   "seq": 18
   },
   {
    "actor": "buyer",
-   "ts": 1781190031104,
+   "ts": 1781194062487,
    "lane": "buyer",
    "phase": "evaluation",
    "kind": "state",
@@ -685,11 +698,11 @@
      ]
     }
    },
-   "seq": 18
+   "seq": 19
   },
   {
    "actor": "buyer",
-   "ts": 1781190031105,
+   "ts": 1781194062487,
    "lane": "buyer",
    "phase": "evaluation",
    "kind": "state",
@@ -697,6 +710,7 @@
    "data": {
     "panel": "plan",
     "data": {
+     "flight_days": 14,
      "channels": [
       "ctv",
       "display"
@@ -709,47 +723,48 @@
       "ctv": 35,
       "display": 12
      },
+     "target_blended_cpm": 16,
      "goal_impressions": 1540000,
      "geo": [
-      "Chicago (DMA 602)",
-      "New York (DMA 501)"
+      "New York (DMA 501)",
+      "Chicago (DMA 602)"
      ],
-     "kpi": "Awareness — maximize quality reach; CTV completion rate ≥ 90%",
+     "kpi": "Awareness — maximize quality reach; blended eCPM ≤ $16",
      "display_targeting": "geo",
      "unplaced": 0
     }
    },
-   "seq": 19
+   "seq": 20
   },
   {
    "actor": "buyer",
-   "ts": 1781190031105,
+   "ts": 1781194062488,
    "lane": "buyer",
    "phase": "evaluation",
    "kind": "thought",
    "title": "Selection & allocation",
    "note": "'Meridian+ CTV — Primetime Streaming': $15,000 guaranteed at $34 CPM → locks 441,176 impressions | 'MeridianPost.com — Run-of-Site Display': $10,000 auction (geo targeting), opening at $7.00 (below p50 $8.50) to test cheap reach — will raise on pacing data Revised reach goal: 1,540,000 impressions.",
-   "seq": 20
+   "seq": 21
   },
   {
    "actor": "buyer",
-   "ts": 1781190031106,
+   "ts": 1781194062489,
    "lane": "wire",
    "phase": "order",
    "kind": "phase",
    "title": "Phase 4 · Insertion order",
    "note": "Buyer submits create_media_buy with 2 packages.",
-   "seq": 21
+   "seq": 22
   },
   {
    "actor": "buyer",
-   "ts": 1781190031107,
+   "ts": 1781194062490,
    "lane": "wire",
    "phase": "order",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "create_media_buy",
-   "ref": "call_cdf4cc6b70",
+   "ref": "call_97bcb78211",
    "compact": false,
    "title": "→ create_media_buy",
    "note": "The insertion order: products, budgets, flight, targeting overlays, and a webhook for async completion.",
@@ -764,7 +779,7 @@
       },
       "po_number": "PO-VLT-2026-0611",
       "start_time": "asap",
-      "end_time": "2026-06-25T15:00:31.107Z",
+      "end_time": "2026-06-25T16:07:42.490Z",
       "packages": [
        {
         "product_id": "prod_ctv_primetime",
@@ -778,13 +793,13 @@
          "geo_metros": [
           {
            "system": "nielsen_dma",
-           "code": "602",
-           "name": "Chicago"
+           "code": "501",
+           "name": "New York"
           },
           {
            "system": "nielsen_dma",
-           "code": "501",
-           "name": "New York"
+           "code": "602",
+           "name": "Chicago"
           }
          ],
          "frequency_cap": {
@@ -812,13 +827,13 @@
          "geo_metros": [
           {
            "system": "nielsen_dma",
-           "code": "602",
-           "name": "Chicago"
+           "code": "501",
+           "name": "New York"
           },
           {
            "system": "nielsen_dma",
-           "code": "501",
-           "name": "New York"
+           "code": "602",
+           "name": "Chicago"
           }
          ],
          "frequency_cap": {
@@ -840,11 +855,11 @@
      }
     }
    },
-   "seq": 22
+   "seq": 23
   },
   {
    "actor": "seller",
-   "ts": 1781190031108,
+   "ts": 1781194062491,
    "lane": "seller",
    "phase": "order",
    "kind": "state",
@@ -871,63 +886,63 @@
      ]
     }
    },
-   "seq": 23
+   "seq": 24
   },
   {
    "actor": "buyer",
-   "ts": 1781190031108,
+   "ts": 1781194062492,
    "lane": "wire",
    "phase": "order",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "create_media_buy",
-   "ref": "call_cdf4cc6b70",
+   "ref": "call_97bcb78211",
    "compact": false,
    "ms": 1,
    "title": "← create_media_buy [submitted]",
    "note": "Guaranteed inventory — insertion order pending sales approval. Track via tasks/get or wait for the webhook (≈4s in this demo).",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_2951307cf2",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_3ee64acff7",
     "status": "submitted",
     "message": "Guaranteed inventory — insertion order pending sales approval. Track via tasks/get or wait for the webhook (≈4s in this demo)."
    },
-   "seq": 24
+   "seq": 25
   },
   {
    "actor": "seller",
-   "ts": 1781190031108,
+   "ts": 1781194062491,
    "lane": "seller",
    "phase": "approval",
    "kind": "state",
    "title": "Order desk: IO queued for approval",
-   "note": "Guaranteed inventory requires a human sign-off on the insertion order. Queued as task_2951307cf2 (auto-approves in ~4s in this demo).",
+   "note": "Guaranteed inventory requires a human sign-off on the insertion order. Queued as task_3ee64acff7 (auto-approves in ~4s in this demo).",
    "data": {
     "panel": "orderdesk",
     "data": {
      "stage": "queued",
-     "task_id": "task_2951307cf2",
+     "task_id": "task_3ee64acff7",
      "po_number": "PO-VLT-2026-0611",
      "total_budget": 25000,
      "status": "submitted"
     }
    },
-   "seq": 25
+   "seq": 26
   },
   {
    "actor": "buyer",
-   "ts": 1781190031109,
+   "ts": 1781194062493,
    "lane": "wire",
    "phase": "approval",
    "kind": "phase",
    "title": "Phase 5 · Async approval",
    "note": "Guaranteed inventory needs a human sign-off — the task completes out-of-band.",
-   "seq": 26
+   "seq": 27
   },
   {
    "actor": "buyer",
-   "ts": 1781190031110,
+   "ts": 1781194062494,
    "lane": "buyer",
    "phase": "approval",
    "kind": "state",
@@ -937,25 +952,25 @@
     "panel": "buy",
     "data": {
      "status": "submitted",
-     "task_id": "task_2951307cf2",
+     "task_id": "task_3ee64acff7",
      "po_number": "PO-VLT-2026-0611"
     }
    },
-   "seq": 27
+   "seq": 28
   },
   {
    "actor": "buyer",
-   "ts": 1781190031110,
+   "ts": 1781194062494,
    "lane": "buyer",
    "phase": "approval",
    "kind": "thought",
    "title": "Waiting without blocking",
    "note": "Seller said: \"Guaranteed inventory — insertion order pending sales approval. Track via tasks/get or wait for the webhook (≈4s in this demo).\" — I registered my webhook in the request, and I'll demonstrate one tasks/get poll while waiting.",
-   "seq": 28
+   "seq": 29
   },
   {
    "actor": "seller",
-   "ts": 1781190032587,
+   "ts": 1781194063964,
    "lane": "seller",
    "phase": "approval",
    "kind": "state",
@@ -965,64 +980,64 @@
     "panel": "orderdesk",
     "data": {
      "stage": "reviewing",
-     "task_id": "task_2951307cf2",
+     "task_id": "task_3ee64acff7",
      "po_number": "PO-VLT-2026-0611",
      "total_budget": 25000,
      "status": "working"
-    }
-   },
-   "seq": 29
-  },
-  {
-   "actor": "buyer",
-   "ts": 1781190033214,
-   "lane": "wire",
-   "phase": "approval",
-   "kind": "wire.request",
-   "direction": "buyer->seller",
-   "taskName": "tasks/get",
-   "ref": "call_6a1caede94",
-   "compact": false,
-   "title": "→ tasks/get",
-   "note": "Polling fallback: any long-running AdCP task can be checked with tasks/get.",
-   "data": {
-    "method": "tasks/get",
-    "params": {
-     "task_id": "task_2951307cf2"
     }
    },
    "seq": 30
   },
   {
    "actor": "buyer",
-   "ts": 1781190033220,
+   "ts": 1781194064598,
+   "lane": "wire",
+   "phase": "approval",
+   "kind": "wire.request",
+   "direction": "buyer->seller",
+   "taskName": "tasks/get",
+   "ref": "call_366485dd8e",
+   "compact": false,
+   "title": "→ tasks/get",
+   "note": "Polling fallback: any long-running AdCP task can be checked with tasks/get.",
+   "data": {
+    "method": "tasks/get",
+    "params": {
+     "task_id": "task_3ee64acff7"
+    }
+   },
+   "seq": 31
+  },
+  {
+   "actor": "buyer",
+   "ts": 1781194064601,
    "lane": "wire",
    "phase": "approval",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "tasks/get",
-   "ref": "call_6a1caede94",
+   "ref": "call_366485dd8e",
    "compact": false,
    "ms": 1,
    "title": "← tasks/get [working]",
    "note": "Sales planner reviewing rates and availability",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_2951307cf2",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_3ee64acff7",
     "status": "working",
     "message": "Sales planner reviewing rates and availability"
    },
-   "seq": 31
+   "seq": 32
   },
   {
    "actor": "seller",
-   "ts": 1781190035319,
+   "ts": 1781194066700,
    "lane": "seller",
    "phase": "order",
    "kind": "state",
    "title": "Ad server: inventory reserved",
-   "note": "Ad server created 2 line items for mb_20181abc65 and reserved inventory (status: pending_creatives).",
+   "note": "Ad server created 2 line items for mb_ce89781a71 and reserved inventory (status: pending_creatives).",
    "data": {
     "panel": "adserver",
     "data": {
@@ -1030,12 +1045,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "pending_creatives",
        "revision": 1,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -1049,7 +1065,7 @@
          "creatives": 0
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -1067,48 +1083,48 @@
      ]
     }
    },
-   "seq": 32
+   "seq": 33
   },
   {
    "actor": "seller",
-   "ts": 1781190035320,
+   "ts": 1781194066700,
    "lane": "seller",
    "phase": "approval",
    "kind": "state",
    "title": "Order desk: IO approved ✔",
-   "note": "Order desk approved the insertion order. Media buy mb_20181abc65 created in the ad server (pending creatives). Notifying buyer via webhook.",
+   "note": "Order desk approved the insertion order. Media buy mb_ce89781a71 created in the ad server (pending creatives). Notifying buyer via webhook.",
    "data": {
     "panel": "orderdesk",
     "data": {
      "stage": "approved",
-     "task_id": "task_2951307cf2",
+     "task_id": "task_3ee64acff7",
      "po_number": "PO-VLT-2026-0611",
      "total_budget": 25000,
      "status": "completed",
-     "media_buy_id": "mb_20181abc65"
+     "media_buy_id": "mb_ce89781a71"
     }
    },
-   "seq": 33
+   "seq": 34
   },
   {
    "actor": "buyer",
-   "ts": 1781190035325,
+   "ts": 1781194066706,
    "lane": "buyer",
    "phase": "approval",
    "kind": "thought",
    "title": "Webhook received & verified",
    "note": "Seller pushed task_status_changed to my /webhooks/adcp endpoint with a valid signature — the insertion order is approved. This is how AdCP handles human-in-the-loop steps without blocking the agent.",
-   "seq": 34
+   "seq": 35
   },
   {
    "actor": "seller",
-   "ts": 1781190035320,
+   "ts": 1781194066700,
    "lane": "wire",
    "phase": "approval",
    "kind": "wire.webhook",
    "direction": "seller->buyer",
    "taskName": "task_status_changed (webhook)",
-   "ref": "task_2951307cf2",
+   "ref": "task_3ee64acff7",
    "title": "Webhook push: insertion order approved",
    "note": "The seller proactively notifies the buyer that the async create_media_buy task completed — no polling needed.",
    "data": {
@@ -1116,19 +1132,19 @@
     "body": {
      "adcp_version": "3.0.15",
      "notification_type": "task_status_changed",
-     "task_id": "task_2951307cf2",
-     "context_id": "ctx_7cf10279be",
+     "task_id": "task_3ee64acff7",
+     "context_id": "ctx_0efeecd1b9",
      "status": "completed",
      "message": "Insertion order approved",
      "result": {
-      "media_buy_id": "mb_20181abc65",
+      "media_buy_id": "mb_ce89781a71",
       "media_buy_status": "pending_creatives",
-      "confirmed_at": "2026-06-11T15:00:35.319Z",
-      "creative_deadline": "2026-06-13T15:00:35.319Z",
+      "confirmed_at": "2026-06-11T16:07:46.700Z",
+      "creative_deadline": "2026-06-13T16:07:46.700Z",
       "revision": 1,
       "packages": [
        {
-        "package_id": "pkg_8c2c25074a",
+        "package_id": "pkg_b6872f1ddb",
         "product_id": "prod_ctv_primetime",
         "format_ids": [
          "video_30s_hosted"
@@ -1139,7 +1155,7 @@
         "committed_impressions": 441176
        },
        {
-        "package_id": "pkg_908266e4db",
+        "package_id": "pkg_bf47039caf",
         "product_id": "prod_display_ros",
         "format_ids": [
          "display_300x250",
@@ -1153,27 +1169,27 @@
      }
     }
    },
-   "seq": 35
+   "seq": 36
   },
   {
    "actor": "buyer",
-   "ts": 1781190035329,
+   "ts": 1781194066711,
    "lane": "buyer",
    "phase": "approval",
    "kind": "state",
-   "title": "Media buy mb_20181abc65 confirmed",
+   "title": "Media buy mb_ce89781a71 confirmed",
    "note": "Status: pending_creatives. Seller committed 441,176 guaranteed impressions.",
    "data": {
     "panel": "buy",
     "data": {
      "status": "pending_creatives",
-     "media_buy_id": "mb_20181abc65",
+     "media_buy_id": "mb_ce89781a71",
      "po_number": "PO-VLT-2026-0611",
-     "creative_deadline": "2026-06-13T15:00:35.319Z",
+     "creative_deadline": "2026-06-13T16:07:46.700Z",
      "revision": 1,
      "packages": [
       {
-       "package_id": "pkg_8c2c25074a",
+       "package_id": "pkg_b6872f1ddb",
        "product_id": "prod_ctv_primetime",
        "format_ids": [
         "video_30s_hosted"
@@ -1185,7 +1201,7 @@
        "role": "CTV primary"
       },
       {
-       "package_id": "pkg_908266e4db",
+       "package_id": "pkg_bf47039caf",
        "product_id": "prod_display_ros",
        "format_ids": [
         "display_300x250",
@@ -1199,27 +1215,27 @@
      ]
     }
    },
-   "seq": 36
+   "seq": 37
   },
   {
    "actor": "buyer",
-   "ts": 1781190035334,
+   "ts": 1781194066714,
    "lane": "wire",
    "phase": "creatives",
    "kind": "phase",
    "title": "Phase 6 · Creatives",
    "note": "Formats are fetched, assets synced, policy review runs.",
-   "seq": 37
+   "seq": 38
   },
   {
    "actor": "buyer",
-   "ts": 1781190035335,
+   "ts": 1781194066715,
    "lane": "wire",
    "phase": "creatives",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "list_creative_formats",
-   "ref": "call_92e22f77e8",
+   "ref": "call_db46276a88",
    "compact": false,
    "title": "→ list_creative_formats",
    "note": "What specs must my assets meet? (dimensions, duration, file types, click rules)",
@@ -1230,35 +1246,35 @@
      "arguments": {}
     }
    },
-   "seq": 38
+   "seq": 39
   },
   {
    "actor": "seller",
-   "ts": 1781190035338,
+   "ts": 1781194066717,
    "lane": "seller",
    "phase": "creatives",
    "kind": "thought",
    "title": "Serving format specs",
    "note": "Buyer asked for the creative format specs its assets must satisfy.",
-   "seq": 39
+   "seq": 40
   },
   {
    "actor": "buyer",
-   "ts": 1781190035339,
+   "ts": 1781194066719,
    "lane": "wire",
    "phase": "creatives",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "list_creative_formats",
-   "ref": "call_92e22f77e8",
+   "ref": "call_db46276a88",
    "compact": false,
-   "ms": 2,
+   "ms": 3,
    "title": "← list_creative_formats [completed]",
    "note": "5 formats available across CTV, display, and audio.",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_814b121d98",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_0d01872408",
     "status": "completed",
     "message": "5 formats available across CTV, display, and audio.",
     "formats": [
@@ -1393,21 +1409,21 @@
      }
     ]
    },
-   "seq": 40
+   "seq": 41
   },
   {
    "actor": "buyer",
-   "ts": 1781190035341,
+   "ts": 1781194066721,
    "lane": "buyer",
    "phase": "creatives",
    "kind": "thought",
    "title": "Library coverage check",
    "note": "Campaign needs video_30s_hosted, display_300x250, display_728x90 — all present in seller spec list (5 formats offered). Library has matching assets for every slot.",
-   "seq": 41
+   "seq": 42
   },
   {
    "actor": "buyer",
-   "ts": 1781190035341,
+   "ts": 1781194066723,
    "lane": "buyer",
    "phase": "creatives",
    "kind": "state",
@@ -1443,17 +1459,17 @@
      ]
     }
    },
-   "seq": 42
+   "seq": 43
   },
   {
    "actor": "buyer",
-   "ts": 1781190035342,
+   "ts": 1781194066724,
    "lane": "wire",
    "phase": "creatives",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "sync_creatives",
-   "ref": "call_e44c0712a3",
+   "ref": "call_4fbe9c4f4e",
    "compact": false,
    "title": "→ sync_creatives",
    "note": "Assets + assignments travel together; the seller runs policy review inline.",
@@ -1521,28 +1537,28 @@
       "assignments": [
        {
         "creative_id": "cr_ecoride_ctv_30",
-        "media_buy_id": "mb_20181abc65",
-        "package_id": "pkg_8c2c25074a"
+        "media_buy_id": "mb_ce89781a71",
+        "package_id": "pkg_b6872f1ddb"
        },
        {
         "creative_id": "cr_ecoride_300x250_claims",
-        "media_buy_id": "mb_20181abc65",
-        "package_id": "pkg_908266e4db"
+        "media_buy_id": "mb_ce89781a71",
+        "package_id": "pkg_bf47039caf"
        },
        {
         "creative_id": "cr_ecoride_728x90",
-        "media_buy_id": "mb_20181abc65",
-        "package_id": "pkg_908266e4db"
+        "media_buy_id": "mb_ce89781a71",
+        "package_id": "pkg_bf47039caf"
        }
       ]
      }
     }
    },
-   "seq": 43
+   "seq": 44
   },
   {
    "actor": "seller",
-   "ts": 1781190035348,
+   "ts": 1781194066726,
    "lane": "seller",
    "phase": "creatives",
    "kind": "state",
@@ -1575,25 +1591,25 @@
      "rejection": null
     }
    },
-   "seq": 44
+   "seq": 45
   },
   {
    "actor": "buyer",
-   "ts": 1781190035349,
+   "ts": 1781194066728,
    "lane": "wire",
    "phase": "creatives",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "sync_creatives",
-   "ref": "call_e44c0712a3",
+   "ref": "call_4fbe9c4f4e",
    "compact": false,
-   "ms": 6,
+   "ms": 3,
    "title": "← sync_creatives [completed]",
    "note": "2 approved, 1 rejected. See rejection details — fix and re-sync. Media buy is now ACTIVE.",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_6ef215892b",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_d53b3ac355",
     "status": "completed",
     "message": "2 approved, 1 rejected. See rejection details — fix and re-sync. Media buy is now ACTIVE.",
     "creatives": [
@@ -1627,22 +1643,22 @@
     "assignments_processed": [
      {
       "creative_id": "cr_ecoride_ctv_30",
-      "media_buy_id": "mb_20181abc65",
-      "package_id": "pkg_8c2c25074a"
+      "media_buy_id": "mb_ce89781a71",
+      "package_id": "pkg_b6872f1ddb"
      },
      {
       "creative_id": "cr_ecoride_728x90",
-      "media_buy_id": "mb_20181abc65",
-      "package_id": "pkg_908266e4db"
+      "media_buy_id": "mb_ce89781a71",
+      "package_id": "pkg_bf47039caf"
      }
     ],
     "media_buy_status": "active"
    },
-   "seq": 45
+   "seq": 46
   },
   {
    "actor": "seller",
-   "ts": 1781190035348,
+   "ts": 1781194066726,
    "lane": "seller",
    "phase": "creatives",
    "kind": "state",
@@ -1689,11 +1705,11 @@
      }
     }
    },
-   "seq": 46
+   "seq": 47
   },
   {
    "actor": "buyer",
-   "ts": 1781190035352,
+   "ts": 1781194066730,
    "lane": "buyer",
    "phase": "creatives",
    "kind": "state",
@@ -1737,11 +1753,11 @@
      ]
     }
    },
-   "seq": 47
+   "seq": 48
   },
   {
    "actor": "seller",
-   "ts": 1781190035348,
+   "ts": 1781194066726,
    "lane": "seller",
    "phase": "creatives",
    "kind": "state",
@@ -1779,25 +1795,25 @@
      "rejection": null
     }
    },
-   "seq": 48
+   "seq": 49
   },
   {
    "actor": "buyer",
-   "ts": 1781190035353,
+   "ts": 1781194066732,
    "lane": "buyer",
    "phase": "creatives",
    "kind": "thought",
    "title": "Recovering from rejection: cr_ecoride_300x250_claims",
    "note": "Seller rejected it (UNSUBSTANTIATED_RANKING: \"Copy contains \"#1\" — unsubstantiated ranking requires substantiation on file; Copy contains \"Doctor-Recommended\" — unsubstantiated endorsement requires substantiation on file\"). Suggestion: \"Remove the claim or provide a substantiation_url, then re-sync the creative.\" → swapping in compliant alternative 'EcoRide One — 'Commute Electric, Arrive Happy' 300×250' from the library and re-syncing. No human needed.",
-   "seq": 49
+   "seq": 50
   },
   {
    "actor": "seller",
-   "ts": 1781190035348,
+   "ts": 1781194066727,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
-   "title": "Media buy mb_20181abc65 ACTIVATED",
+   "title": "Media buy mb_ce89781a71 ACTIVATED",
    "note": "Every package now has an approved creative — the ad server flipped the buy to active and the flight clock started.",
    "data": {
     "panel": "adserver",
@@ -1806,12 +1822,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 1,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -1825,7 +1842,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -1843,17 +1860,17 @@
      ]
     }
    },
-   "seq": 50
+   "seq": 51
   },
   {
    "actor": "buyer",
-   "ts": 1781190035354,
+   "ts": 1781194066734,
    "lane": "wire",
    "phase": "creatives",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "sync_creatives",
-   "ref": "call_3270cfe089",
+   "ref": "call_45144cb059",
    "compact": false,
    "title": "→ sync_creatives",
    "note": "Second sync: only the replacement creative — sync_creatives is an upsert.",
@@ -1883,18 +1900,18 @@
       "assignments": [
        {
         "creative_id": "cr_ecoride_300x250_happy",
-        "media_buy_id": "mb_20181abc65",
-        "package_id": "pkg_908266e4db"
+        "media_buy_id": "mb_ce89781a71",
+        "package_id": "pkg_bf47039caf"
        }
       ]
      }
     }
    },
-   "seq": 51
+   "seq": 52
   },
   {
    "actor": "seller",
-   "ts": 1781190035356,
+   "ts": 1781194066741,
    "lane": "seller",
    "phase": "creatives",
    "kind": "state",
@@ -1932,25 +1949,25 @@
      "rejection": null
     }
    },
-   "seq": 52
+   "seq": 53
   },
   {
    "actor": "buyer",
-   "ts": 1781190035357,
+   "ts": 1781194066742,
    "lane": "wire",
    "phase": "creatives",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "sync_creatives",
-   "ref": "call_3270cfe089",
+   "ref": "call_45144cb059",
    "compact": false,
-   "ms": 2,
+   "ms": 7,
    "title": "← sync_creatives [completed]",
    "note": "1 approved, 0 rejected. Media buy is now ACTIVE.",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_37c4de9e87",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_19d78a2185",
     "status": "completed",
     "message": "1 approved, 0 rejected. Media buy is now ACTIVE.",
     "creatives": [
@@ -1965,17 +1982,17 @@
     "assignments_processed": [
      {
       "creative_id": "cr_ecoride_300x250_happy",
-      "media_buy_id": "mb_20181abc65",
-      "package_id": "pkg_908266e4db"
+      "media_buy_id": "mb_ce89781a71",
+      "package_id": "pkg_bf47039caf"
      }
     ],
     "media_buy_status": "active"
    },
-   "seq": 53
+   "seq": 54
   },
   {
    "actor": "buyer",
-   "ts": 1781190035357,
+   "ts": 1781194066743,
    "lane": "buyer",
    "phase": "creatives",
    "kind": "state",
@@ -2019,11 +2036,11 @@
      ]
     }
    },
-   "seq": 54
+   "seq": 55
   },
   {
    "actor": "buyer",
-   "ts": 1781190035358,
+   "ts": 1781194066744,
    "lane": "buyer",
    "phase": "creatives",
    "kind": "state",
@@ -2033,12 +2050,12 @@
     "panel": "buy",
     "data": {
      "status": "active",
-     "media_buy_id": "mb_20181abc65",
+     "media_buy_id": "mb_ce89781a71",
      "po_number": "PO-VLT-2026-0611",
      "revision": 1,
      "packages": [
       {
-       "package_id": "pkg_8c2c25074a",
+       "package_id": "pkg_b6872f1ddb",
        "product_id": "prod_ctv_primetime",
        "format_ids": [
         "video_30s_hosted"
@@ -2050,7 +2067,7 @@
        "role": "CTV primary"
       },
       {
-       "package_id": "pkg_908266e4db",
+       "package_id": "pkg_bf47039caf",
        "product_id": "prod_display_ros",
        "format_ids": [
         "display_300x250",
@@ -2064,21 +2081,21 @@
      ]
     }
    },
-   "seq": 55
+   "seq": 56
   },
   {
    "actor": "buyer",
-   "ts": 1781190035359,
+   "ts": 1781194066744,
    "lane": "wire",
    "phase": "delivery",
    "kind": "phase",
    "title": "Phase 7 · Delivery",
    "note": "Buyer polls get_media_buy_delivery and watches pacing per package.",
-   "seq": 56
+   "seq": 57
   },
   {
    "actor": "seller",
-   "ts": 1781190036449,
+   "ts": 1781194067834,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -2092,12 +2109,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 1,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -2111,7 +2129,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -2129,11 +2147,11 @@
      ]
     }
    },
-   "seq": 57
+   "seq": 58
   },
   {
    "actor": "seller",
-   "ts": 1781190037557,
+   "ts": 1781194068935,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -2147,12 +2165,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 1,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -2166,7 +2185,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -2184,17 +2203,17 @@
      ]
     }
    },
-   "seq": 58
+   "seq": 59
   },
   {
    "actor": "buyer",
-   "ts": 1781190037559,
+   "ts": 1781194068950,
    "lane": "wire",
    "phase": "delivery",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_dc763994ac",
+   "ref": "call_13d79cc379",
    "compact": true,
    "title": "→ get_media_buy_delivery",
    "note": "Routine delivery poll (every ~2 flight days here; hourly/daily in production).",
@@ -2204,16 +2223,16 @@
      "name": "get_media_buy_delivery",
      "arguments": {
       "media_buy_ids": [
-       "mb_20181abc65"
+       "mb_ce89781a71"
       ]
      }
     }
    },
-   "seq": 59
+   "seq": 60
   },
   {
    "actor": "seller",
-   "ts": 1781190037561,
+   "ts": 1781194068952,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -2233,25 +2252,25 @@
      "flight_days": 14
     }
    },
-   "seq": 60
+   "seq": 61
   },
   {
    "actor": "buyer",
-   "ts": 1781190037562,
+   "ts": 1781194068953,
    "lane": "wire",
    "phase": "delivery",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_dc763994ac",
+   "ref": "call_13d79cc379",
    "compact": true,
    "ms": 1,
    "title": "← get_media_buy_delivery [completed]",
    "note": "",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_2af70188c4",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_d2c8a046fd",
     "status": "completed",
     "message": null,
     "currency": "USD",
@@ -2264,7 +2283,7 @@
     },
     "media_buy_deliveries": [
      {
-      "media_buy_id": "mb_20181abc65",
+      "media_buy_id": "mb_ce89781a71",
       "status": "active",
       "is_final": false,
       "totals": {
@@ -2276,7 +2295,7 @@
       },
       "by_package": [
        {
-        "package_id": "pkg_8c2c25074a",
+        "package_id": "pkg_b6872f1ddb",
         "product_id": "prod_ctv_primetime",
         "impressions": 63012,
         "spend": 2142.41,
@@ -2293,7 +2312,7 @@
         "currency": "USD"
        },
        {
-        "package_id": "pkg_908266e4db",
+        "package_id": "pkg_bf47039caf",
         "product_id": "prod_display_ros",
         "impressions": 55824,
         "spend": 365.64,
@@ -2329,11 +2348,11 @@
      }
     ]
    },
-   "seq": 61
+   "seq": 62
   },
   {
    "actor": "buyer",
-   "ts": 1781190037564,
+   "ts": 1781194068956,
    "lane": "buyer",
    "phase": "delivery",
    "kind": "state",
@@ -2354,7 +2373,7 @@
      "packages": [
       {
        "role": "CTV primary",
-       "package_id": "pkg_8c2c25074a",
+       "package_id": "pkg_b6872f1ddb",
        "product_id": "prod_ctv_primetime",
        "impressions": 63012,
        "spend": 2142.41,
@@ -2372,7 +2391,7 @@
       },
       {
        "role": "Display support",
-       "package_id": "pkg_908266e4db",
+       "package_id": "pkg_bf47039caf",
        "product_id": "prod_display_ros",
        "impressions": 55824,
        "spend": 365.64,
@@ -2405,21 +2424,21 @@
      ]
     }
    },
-   "seq": 62
+   "seq": 63
   },
   {
    "actor": "buyer",
-   "ts": 1781190037565,
+   "ts": 1781194068957,
    "lane": "buyer",
    "phase": "delivery",
    "kind": "thought",
    "title": "First delivery read",
    "note": "CTV primary: pacing 1.00 · Display support: pacing 0.26 (bid $7.00 winning too few auctions — early-flight noise is normal, monitoring before intervening)",
-   "seq": 63
+   "seq": 64
   },
   {
    "actor": "seller",
-   "ts": 1781190038658,
+   "ts": 1781194070037,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -2433,12 +2452,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 1,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -2452,7 +2472,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -2470,11 +2490,11 @@
      ]
     }
    },
-   "seq": 64
+   "seq": 65
   },
   {
    "actor": "seller",
-   "ts": 1781190039774,
+   "ts": 1781194071139,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -2488,12 +2508,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 1,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -2507,7 +2528,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -2525,17 +2546,17 @@
      ]
     }
    },
-   "seq": 65
+   "seq": 66
   },
   {
    "actor": "buyer",
-   "ts": 1781190039775,
+   "ts": 1781194071177,
    "lane": "wire",
    "phase": "delivery",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_54ba1f6ee6",
+   "ref": "call_5579c47b77",
    "compact": true,
    "title": "→ get_media_buy_delivery",
    "note": "Routine delivery poll (every ~2 flight days here; hourly/daily in production).",
@@ -2545,16 +2566,16 @@
      "name": "get_media_buy_delivery",
      "arguments": {
       "media_buy_ids": [
-       "mb_20181abc65"
+       "mb_ce89781a71"
       ]
      }
     }
    },
-   "seq": 66
+   "seq": 67
   },
   {
    "actor": "seller",
-   "ts": 1781190039778,
+   "ts": 1781194071182,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -2574,25 +2595,25 @@
      "flight_days": 14
     }
    },
-   "seq": 67
+   "seq": 68
   },
   {
    "actor": "buyer",
-   "ts": 1781190039779,
+   "ts": 1781194071183,
    "lane": "wire",
    "phase": "delivery",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_54ba1f6ee6",
+   "ref": "call_5579c47b77",
    "compact": true,
    "ms": 2,
    "title": "← get_media_buy_delivery [completed]",
    "note": "",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_40c89852b0",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_2fa91bb93c",
     "status": "completed",
     "message": null,
     "currency": "USD",
@@ -2605,7 +2626,7 @@
     },
     "media_buy_deliveries": [
      {
-      "media_buy_id": "mb_20181abc65",
+      "media_buy_id": "mb_ce89781a71",
       "status": "active",
       "is_final": false,
       "totals": {
@@ -2617,7 +2638,7 @@
       },
       "by_package": [
        {
-        "package_id": "pkg_8c2c25074a",
+        "package_id": "pkg_b6872f1ddb",
         "product_id": "prod_ctv_primetime",
         "impressions": 125930,
         "spend": 4281.62,
@@ -2634,7 +2655,7 @@
         "currency": "USD"
        },
        {
-        "package_id": "pkg_908266e4db",
+        "package_id": "pkg_bf47039caf",
         "product_id": "prod_display_ros",
         "impressions": 111864,
         "spend": 732.7,
@@ -2682,11 +2703,11 @@
      }
     ]
    },
-   "seq": 68
+   "seq": 69
   },
   {
    "actor": "buyer",
-   "ts": 1781190039781,
+   "ts": 1781194071184,
    "lane": "buyer",
    "phase": "delivery",
    "kind": "state",
@@ -2707,7 +2728,7 @@
      "packages": [
       {
        "role": "CTV primary",
-       "package_id": "pkg_8c2c25074a",
+       "package_id": "pkg_b6872f1ddb",
        "product_id": "prod_ctv_primetime",
        "impressions": 125930,
        "spend": 4281.62,
@@ -2725,7 +2746,7 @@
       },
       {
        "role": "Display support",
-       "package_id": "pkg_908266e4db",
+       "package_id": "pkg_bf47039caf",
        "product_id": "prod_display_ros",
        "impressions": 111864,
        "spend": 732.7,
@@ -2770,11 +2791,11 @@
      ]
     }
    },
-   "seq": 69
+   "seq": 70
   },
   {
    "actor": "seller",
-   "ts": 1781190040879,
+   "ts": 1781194072252,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -2788,12 +2809,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 1,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -2807,7 +2829,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -2825,11 +2847,11 @@
      ]
     }
    },
-   "seq": 70
+   "seq": 71
   },
   {
    "actor": "seller",
-   "ts": 1781190041994,
+   "ts": 1781194073354,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -2843,12 +2865,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 1,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -2862,7 +2885,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -2880,17 +2903,17 @@
      ]
     }
    },
-   "seq": 71
+   "seq": 72
   },
   {
    "actor": "buyer",
-   "ts": 1781190041995,
+   "ts": 1781194073389,
    "lane": "wire",
    "phase": "delivery",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_ee7445f6fc",
+   "ref": "call_d9d692cfba",
    "compact": true,
    "title": "→ get_media_buy_delivery",
    "note": "Routine delivery poll (every ~2 flight days here; hourly/daily in production).",
@@ -2900,16 +2923,16 @@
      "name": "get_media_buy_delivery",
      "arguments": {
       "media_buy_ids": [
-       "mb_20181abc65"
+       "mb_ce89781a71"
       ]
      }
     }
    },
-   "seq": 72
+   "seq": 73
   },
   {
    "actor": "seller",
-   "ts": 1781190041998,
+   "ts": 1781194073394,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -2929,25 +2952,25 @@
      "flight_days": 14
     }
    },
-   "seq": 73
+   "seq": 74
   },
   {
    "actor": "buyer",
-   "ts": 1781190041999,
+   "ts": 1781194073396,
    "lane": "wire",
    "phase": "delivery",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_ee7445f6fc",
+   "ref": "call_d9d692cfba",
    "compact": true,
-   "ms": 2,
+   "ms": 4,
    "title": "← get_media_buy_delivery [completed]",
    "note": "",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_8bf63e9eaa",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_93a0c326cc",
     "status": "completed",
     "message": null,
     "currency": "USD",
@@ -2960,7 +2983,7 @@
     },
     "media_buy_deliveries": [
      {
-      "media_buy_id": "mb_20181abc65",
+      "media_buy_id": "mb_ce89781a71",
       "status": "active",
       "is_final": false,
       "totals": {
@@ -2972,7 +2995,7 @@
       },
       "by_package": [
        {
-        "package_id": "pkg_8c2c25074a",
+        "package_id": "pkg_b6872f1ddb",
         "product_id": "prod_ctv_primetime",
         "impressions": 189471,
         "spend": 6442.02,
@@ -2989,7 +3012,7 @@
         "currency": "USD"
        },
        {
-        "package_id": "pkg_908266e4db",
+        "package_id": "pkg_bf47039caf",
         "product_id": "prod_display_ros",
         "impressions": 167465,
         "spend": 1096.89,
@@ -3049,11 +3072,11 @@
      }
     ]
    },
-   "seq": 74
+   "seq": 75
   },
   {
    "actor": "buyer",
-   "ts": 1781190042000,
+   "ts": 1781194073398,
    "lane": "buyer",
    "phase": "delivery",
    "kind": "state",
@@ -3074,7 +3097,7 @@
      "packages": [
       {
        "role": "CTV primary",
-       "package_id": "pkg_8c2c25074a",
+       "package_id": "pkg_b6872f1ddb",
        "product_id": "prod_ctv_primetime",
        "impressions": 189471,
        "spend": 6442.02,
@@ -3092,7 +3115,7 @@
       },
       {
        "role": "Display support",
-       "package_id": "pkg_908266e4db",
+       "package_id": "pkg_bf47039caf",
        "product_id": "prod_display_ros",
        "impressions": 167465,
        "spend": 1096.89,
@@ -3149,31 +3172,31 @@
      ]
     }
    },
-   "seq": 75
+   "seq": 76
   },
   {
    "actor": "buyer",
-   "ts": 1781190042002,
+   "ts": 1781194073399,
    "lane": "wire",
    "phase": "optimization",
    "kind": "phase",
    "title": "Phase 8 · Optimization",
    "note": "Underdelivery detected — buyer adjusts bid and pacing mid-flight.",
-   "seq": 76
+   "seq": 77
   },
   {
    "actor": "buyer",
-   "ts": 1781190042002,
+   "ts": 1781194073400,
    "lane": "buyer",
    "phase": "optimization",
    "kind": "thought",
    "title": "Intervention 1: Display support",
    "note": "Day 6: Display support has spent $1,097 of $10,000 (pacing 0.26). Diagnosis: bid $7.00 clears too few auctions vs p50 $8.50. Action: raise bid to $10.20 and switch pacing to 'asap' to recover the gap.",
-   "seq": 77
+   "seq": 78
   },
   {
    "actor": "buyer",
-   "ts": 1781190042003,
+   "ts": 1781194073402,
    "lane": "buyer",
    "phase": "optimization",
    "kind": "state",
@@ -3191,17 +3214,17 @@
      ]
     }
    },
-   "seq": 78
+   "seq": 79
   },
   {
    "actor": "buyer",
-   "ts": 1781190042003,
+   "ts": 1781194073403,
    "lane": "wire",
    "phase": "optimization",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "update_media_buy",
-   "ref": "call_55dd7fdee3",
+   "ref": "call_16f49b96a1",
    "compact": false,
    "title": "→ update_media_buy",
    "note": "Mid-flight change — the seller applies it to live line items in its ad server.",
@@ -3210,11 +3233,11 @@
     "params": {
      "name": "update_media_buy",
      "arguments": {
-      "media_buy_id": "mb_20181abc65",
+      "media_buy_id": "mb_ce89781a71",
       "revision": 1,
       "packages": [
        {
-        "package_id": "pkg_908266e4db",
+        "package_id": "pkg_bf47039caf",
         "bid_price": 10.2,
         "pacing": "asap"
        }
@@ -3222,16 +3245,16 @@
      }
     }
    },
-   "seq": 79
+   "seq": 80
   },
   {
    "actor": "seller",
-   "ts": 1781190042004,
+   "ts": 1781194073405,
    "lane": "seller",
    "phase": "optimization",
    "kind": "state",
    "title": "Ad server: line items updated",
-   "note": "Buyer optimization applied in the ad server — pkg_908266e4db: bid $7 → $10.2, pacing even → asap. Takes effect next simulated day.",
+   "note": "Buyer optimization applied in the ad server — pkg_bf47039caf: bid $7 → $10.2, pacing even → asap. Takes effect next simulated day.",
    "data": {
     "panel": "adserver",
     "data": {
@@ -3239,12 +3262,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 2,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -3258,7 +3282,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -3276,33 +3300,33 @@
      ]
     }
    },
-   "seq": 80
+   "seq": 81
   },
   {
    "actor": "buyer",
-   "ts": 1781190042005,
+   "ts": 1781194073407,
    "lane": "wire",
    "phase": "optimization",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "update_media_buy",
-   "ref": "call_55dd7fdee3",
+   "ref": "call_16f49b96a1",
    "compact": false,
-   "ms": 1,
+   "ms": 3,
    "title": "← update_media_buy [completed]",
-   "note": "Update applied (revision 2). pkg_908266e4db: bid $7 → $10.2, pacing even → asap",
+   "note": "Update applied (revision 2). pkg_bf47039caf: bid $7 → $10.2, pacing even → asap",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_1ee0fc134d",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_ed4a690fbc",
     "status": "completed",
-    "message": "Update applied (revision 2). pkg_908266e4db: bid $7 → $10.2, pacing even → asap",
-    "media_buy_id": "mb_20181abc65",
+    "message": "Update applied (revision 2). pkg_bf47039caf: bid $7 → $10.2, pacing even → asap",
+    "media_buy_id": "mb_ce89781a71",
     "media_buy_status": "active",
     "revision": 2,
     "packages_updated": [
      {
-      "package_id": "pkg_908266e4db",
+      "package_id": "pkg_bf47039caf",
       "before": {
        "bid_price": 7,
        "budget": 10000,
@@ -3318,21 +3342,21 @@
      }
     ]
    },
-   "seq": 81
+   "seq": 82
   },
   {
    "actor": "buyer",
-   "ts": 1781190042006,
+   "ts": 1781194073410,
    "lane": "buyer",
    "phase": "optimization",
    "kind": "thought",
    "title": "Optimization applied",
    "note": "Seller confirmed revision 2. Expecting a much higher win rate at $10.20; should recover within a few days.",
-   "seq": 82
+   "seq": 83
   },
   {
    "actor": "seller",
-   "ts": 1781190043097,
+   "ts": 1781194074463,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -3346,12 +3370,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 2,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -3365,7 +3390,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -3383,11 +3408,11 @@
      ]
     }
    },
-   "seq": 83
+   "seq": 84
   },
   {
    "actor": "seller",
-   "ts": 1781190044200,
+   "ts": 1781194075569,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -3401,12 +3426,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 2,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -3420,7 +3446,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -3438,17 +3464,17 @@
      ]
     }
    },
-   "seq": 84
+   "seq": 85
   },
   {
    "actor": "buyer",
-   "ts": 1781190044215,
+   "ts": 1781194075614,
    "lane": "wire",
    "phase": "optimization",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_4ee8c71682",
+   "ref": "call_158116a5e2",
    "compact": true,
    "title": "→ get_media_buy_delivery",
    "note": "Routine delivery poll (every ~2 flight days here; hourly/daily in production).",
@@ -3458,16 +3484,16 @@
      "name": "get_media_buy_delivery",
      "arguments": {
       "media_buy_ids": [
-       "mb_20181abc65"
+       "mb_ce89781a71"
       ]
      }
     }
    },
-   "seq": 85
+   "seq": 86
   },
   {
    "actor": "seller",
-   "ts": 1781190044218,
+   "ts": 1781194075619,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -3487,25 +3513,25 @@
      "flight_days": 14
     }
    },
-   "seq": 86
+   "seq": 87
   },
   {
    "actor": "buyer",
-   "ts": 1781190044219,
+   "ts": 1781194075620,
    "lane": "wire",
    "phase": "optimization",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_4ee8c71682",
+   "ref": "call_158116a5e2",
    "compact": true,
-   "ms": 2,
+   "ms": 3,
    "title": "← get_media_buy_delivery [completed]",
    "note": "",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_8198a41232",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_d4a49993bf",
     "status": "completed",
     "message": null,
     "currency": "USD",
@@ -3518,7 +3544,7 @@
     },
     "media_buy_deliveries": [
      {
-      "media_buy_id": "mb_20181abc65",
+      "media_buy_id": "mb_ce89781a71",
       "status": "active",
       "is_final": false,
       "totals": {
@@ -3530,7 +3556,7 @@
       },
       "by_package": [
        {
-        "package_id": "pkg_8c2c25074a",
+        "package_id": "pkg_b6872f1ddb",
         "product_id": "prod_ctv_primetime",
         "impressions": 251633,
         "spend": 8555.53,
@@ -3547,7 +3573,7 @@
         "currency": "USD"
        },
        {
-        "package_id": "pkg_908266e4db",
+        "package_id": "pkg_bf47039caf",
         "product_id": "prod_display_ros",
         "impressions": 917217,
         "spend": 7327.32,
@@ -3619,11 +3645,11 @@
      }
     ]
    },
-   "seq": 87
+   "seq": 88
   },
   {
    "actor": "buyer",
-   "ts": 1781190044221,
+   "ts": 1781194075623,
    "lane": "buyer",
    "phase": "delivery",
    "kind": "state",
@@ -3644,7 +3670,7 @@
      "packages": [
       {
        "role": "CTV primary",
-       "package_id": "pkg_8c2c25074a",
+       "package_id": "pkg_b6872f1ddb",
        "product_id": "prod_ctv_primetime",
        "impressions": 251633,
        "spend": 8555.53,
@@ -3662,7 +3688,7 @@
       },
       {
        "role": "Display support",
-       "package_id": "pkg_908266e4db",
+       "package_id": "pkg_bf47039caf",
        "product_id": "prod_display_ros",
        "impressions": 917217,
        "spend": 7327.32,
@@ -3731,21 +3757,21 @@
      ]
     }
    },
-   "seq": 88
+   "seq": 89
   },
   {
    "actor": "buyer",
-   "ts": 1781190044222,
+   "ts": 1781194075624,
    "lane": "buyer",
    "phase": "delivery",
    "kind": "thought",
    "title": "Recovery confirmed",
    "note": "Day 8: Display support pacing back to 1.28 at an effective CPM of $7.99 — under the $8.50 market mid. The intervention worked.",
-   "seq": 89
+   "seq": 90
   },
   {
    "actor": "seller",
-   "ts": 1781190045306,
+   "ts": 1781194076673,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -3759,12 +3785,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 2,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -3778,62 +3805,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
-         "product_name": "MeridianPost.com — Run-of-Site Display",
-         "delivery_type": "non_guaranteed",
-         "budget": 10000,
-         "bid_price": 10.2,
-         "pacing": "asap",
-         "paused": false,
-         "impressions": 1238839,
-         "spend": 10000,
-         "goal_impressions": null,
-         "delivery_status": "completed",
-         "creatives": 2
-        }
-       ]
-      }
-     ]
-    }
-   },
-   "seq": 90
-  },
-  {
-   "actor": "seller",
-   "ts": 1781190046408,
-   "lane": "seller",
-   "phase": "delivery",
-   "kind": "state",
-   "simDay": 10,
-   "title": "Ad server: day 10 of 14",
-   "note": "Ad server served ~31,843 impressions across active line items on simulated day 10.",
-   "data": {
-    "panel": "adserver",
-    "data": {
-     "simDay": 10,
-     "flightDays": 14,
-     "buys": [
-      {
-       "media_buy_id": "mb_20181abc65",
-       "status": "active",
-       "revision": 2,
-       "packages": [
-        {
-         "package_id": "pkg_8c2c25074a",
-         "product_name": "Meridian+ CTV — Primetime Streaming",
-         "delivery_type": "guaranteed",
-         "budget": 15000,
-         "bid_price": null,
-         "pacing": "even",
-         "paused": false,
-         "impressions": 315153,
-         "spend": 10715.21,
-         "goal_impressions": 441176,
-         "delivery_status": "delivering",
-         "creatives": 1
-        },
-        {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -3854,14 +3826,70 @@
    "seq": 91
   },
   {
+   "actor": "seller",
+   "ts": 1781194077781,
+   "lane": "seller",
+   "phase": "delivery",
+   "kind": "state",
+   "simDay": 10,
+   "title": "Ad server: day 10 of 14",
+   "note": "Ad server served ~31,843 impressions across active line items on simulated day 10.",
+   "data": {
+    "panel": "adserver",
+    "data": {
+     "simDay": 10,
+     "flightDays": 14,
+     "buys": [
+      {
+       "media_buy_id": "mb_ce89781a71",
+       "status": "active",
+       "revision": 2,
+       "flight_days": 14,
+       "packages": [
+        {
+         "package_id": "pkg_b6872f1ddb",
+         "product_name": "Meridian+ CTV — Primetime Streaming",
+         "delivery_type": "guaranteed",
+         "budget": 15000,
+         "bid_price": null,
+         "pacing": "even",
+         "paused": false,
+         "impressions": 315153,
+         "spend": 10715.21,
+         "goal_impressions": 441176,
+         "delivery_status": "delivering",
+         "creatives": 1
+        },
+        {
+         "package_id": "pkg_bf47039caf",
+         "product_name": "MeridianPost.com — Run-of-Site Display",
+         "delivery_type": "non_guaranteed",
+         "budget": 10000,
+         "bid_price": 10.2,
+         "pacing": "asap",
+         "paused": false,
+         "impressions": 1238839,
+         "spend": 10000,
+         "goal_impressions": null,
+         "delivery_status": "completed",
+         "creatives": 2
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "seq": 92
+  },
+  {
    "actor": "buyer",
-   "ts": 1781190046424,
+   "ts": 1781194077827,
    "lane": "wire",
    "phase": "optimization",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_0bfaa6a325",
+   "ref": "call_7cfa0d8d76",
    "compact": true,
    "title": "→ get_media_buy_delivery",
    "note": "Routine delivery poll (every ~2 flight days here; hourly/daily in production).",
@@ -3871,16 +3899,16 @@
      "name": "get_media_buy_delivery",
      "arguments": {
       "media_buy_ids": [
-       "mb_20181abc65"
+       "mb_ce89781a71"
       ]
      }
     }
    },
-   "seq": 92
+   "seq": 93
   },
   {
    "actor": "seller",
-   "ts": 1781190046426,
+   "ts": 1781194077829,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -3900,25 +3928,25 @@
      "flight_days": 14
     }
    },
-   "seq": 93
+   "seq": 94
   },
   {
    "actor": "buyer",
-   "ts": 1781190046426,
+   "ts": 1781194077829,
    "lane": "wire",
    "phase": "optimization",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_0bfaa6a325",
+   "ref": "call_7cfa0d8d76",
    "compact": true,
    "ms": 1,
    "title": "← get_media_buy_delivery [completed]",
    "note": "",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_49d119f432",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_ca54333864",
     "status": "completed",
     "message": null,
     "currency": "USD",
@@ -3931,7 +3959,7 @@
     },
     "media_buy_deliveries": [
      {
-      "media_buy_id": "mb_20181abc65",
+      "media_buy_id": "mb_ce89781a71",
       "status": "active",
       "is_final": false,
       "totals": {
@@ -3943,7 +3971,7 @@
       },
       "by_package": [
        {
-        "package_id": "pkg_8c2c25074a",
+        "package_id": "pkg_b6872f1ddb",
         "product_id": "prod_ctv_primetime",
         "impressions": 315153,
         "spend": 10715.21,
@@ -3960,7 +3988,7 @@
         "currency": "USD"
        },
        {
-        "package_id": "pkg_908266e4db",
+        "package_id": "pkg_bf47039caf",
         "product_id": "prod_display_ros",
         "impressions": 1238839,
         "spend": 10000,
@@ -4044,11 +4072,11 @@
      }
     ]
    },
-   "seq": 94
+   "seq": 95
   },
   {
    "actor": "buyer",
-   "ts": 1781190046428,
+   "ts": 1781194077832,
    "lane": "buyer",
    "phase": "delivery",
    "kind": "state",
@@ -4069,7 +4097,7 @@
      "packages": [
       {
        "role": "CTV primary",
-       "package_id": "pkg_8c2c25074a",
+       "package_id": "pkg_b6872f1ddb",
        "product_id": "prod_ctv_primetime",
        "impressions": 315153,
        "spend": 10715.21,
@@ -4087,7 +4115,7 @@
       },
       {
        "role": "Display support",
-       "package_id": "pkg_908266e4db",
+       "package_id": "pkg_bf47039caf",
        "product_id": "prod_display_ros",
        "impressions": 1238839,
        "spend": 10000,
@@ -4168,11 +4196,11 @@
      ]
     }
    },
-   "seq": 95
+   "seq": 96
   },
   {
    "actor": "seller",
-   "ts": 1781190047518,
+   "ts": 1781194078885,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -4186,12 +4214,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 2,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -4205,62 +4234,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
-         "product_name": "MeridianPost.com — Run-of-Site Display",
-         "delivery_type": "non_guaranteed",
-         "budget": 10000,
-         "bid_price": 10.2,
-         "pacing": "asap",
-         "paused": false,
-         "impressions": 1238839,
-         "spend": 10000,
-         "goal_impressions": null,
-         "delivery_status": "completed",
-         "creatives": 2
-        }
-       ]
-      }
-     ]
-    }
-   },
-   "seq": 96
-  },
-  {
-   "actor": "seller",
-   "ts": 1781190048633,
-   "lane": "seller",
-   "phase": "delivery",
-   "kind": "state",
-   "simDay": 12,
-   "title": "Ad server: day 12 of 14",
-   "note": "Ad server served ~30,754 impressions across active line items on simulated day 12.",
-   "data": {
-    "panel": "adserver",
-    "data": {
-     "simDay": 12,
-     "flightDays": 14,
-     "buys": [
-      {
-       "media_buy_id": "mb_20181abc65",
-       "status": "active",
-       "revision": 2,
-       "packages": [
-        {
-         "package_id": "pkg_8c2c25074a",
-         "product_name": "Meridian+ CTV — Primetime Streaming",
-         "delivery_type": "guaranteed",
-         "budget": 15000,
-         "bid_price": null,
-         "pacing": "even",
-         "paused": false,
-         "impressions": 376375,
-         "spend": 12796.76,
-         "goal_impressions": 441176,
-         "delivery_status": "delivering",
-         "creatives": 1
-        },
-        {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -4281,14 +4255,70 @@
    "seq": 97
   },
   {
+   "actor": "seller",
+   "ts": 1781194079996,
+   "lane": "seller",
+   "phase": "delivery",
+   "kind": "state",
+   "simDay": 12,
+   "title": "Ad server: day 12 of 14",
+   "note": "Ad server served ~30,754 impressions across active line items on simulated day 12.",
+   "data": {
+    "panel": "adserver",
+    "data": {
+     "simDay": 12,
+     "flightDays": 14,
+     "buys": [
+      {
+       "media_buy_id": "mb_ce89781a71",
+       "status": "active",
+       "revision": 2,
+       "flight_days": 14,
+       "packages": [
+        {
+         "package_id": "pkg_b6872f1ddb",
+         "product_name": "Meridian+ CTV — Primetime Streaming",
+         "delivery_type": "guaranteed",
+         "budget": 15000,
+         "bid_price": null,
+         "pacing": "even",
+         "paused": false,
+         "impressions": 376375,
+         "spend": 12796.76,
+         "goal_impressions": 441176,
+         "delivery_status": "delivering",
+         "creatives": 1
+        },
+        {
+         "package_id": "pkg_bf47039caf",
+         "product_name": "MeridianPost.com — Run-of-Site Display",
+         "delivery_type": "non_guaranteed",
+         "budget": 10000,
+         "bid_price": 10.2,
+         "pacing": "asap",
+         "paused": false,
+         "impressions": 1238839,
+         "spend": 10000,
+         "goal_impressions": null,
+         "delivery_status": "completed",
+         "creatives": 2
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "seq": 98
+  },
+  {
    "actor": "buyer",
-   "ts": 1781190048634,
+   "ts": 1781194080042,
    "lane": "wire",
    "phase": "optimization",
    "kind": "wire.request",
    "direction": "buyer->seller",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_89cfbc4dc4",
+   "ref": "call_dae7aac08b",
    "compact": true,
    "title": "→ get_media_buy_delivery",
    "note": "Routine delivery poll (every ~2 flight days here; hourly/daily in production).",
@@ -4298,16 +4328,16 @@
      "name": "get_media_buy_delivery",
      "arguments": {
       "media_buy_ids": [
-       "mb_20181abc65"
+       "mb_ce89781a71"
       ]
      }
     }
    },
-   "seq": 98
+   "seq": 99
   },
   {
    "actor": "seller",
-   "ts": 1781190048638,
+   "ts": 1781194080045,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -4327,25 +4357,25 @@
      "flight_days": 14
     }
    },
-   "seq": 99
+   "seq": 100
   },
   {
    "actor": "buyer",
-   "ts": 1781190048640,
+   "ts": 1781194080046,
    "lane": "wire",
    "phase": "optimization",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_89cfbc4dc4",
+   "ref": "call_dae7aac08b",
    "compact": true,
-   "ms": 4,
+   "ms": 2,
    "title": "← get_media_buy_delivery [completed]",
    "note": "",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_87c65bb41e",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_f8b3511779",
     "status": "completed",
     "message": null,
     "currency": "USD",
@@ -4358,7 +4388,7 @@
     },
     "media_buy_deliveries": [
      {
-      "media_buy_id": "mb_20181abc65",
+      "media_buy_id": "mb_ce89781a71",
       "status": "active",
       "is_final": false,
       "totals": {
@@ -4370,7 +4400,7 @@
       },
       "by_package": [
        {
-        "package_id": "pkg_8c2c25074a",
+        "package_id": "pkg_b6872f1ddb",
         "product_id": "prod_ctv_primetime",
         "impressions": 376375,
         "spend": 12796.76,
@@ -4387,7 +4417,7 @@
         "currency": "USD"
        },
        {
-        "package_id": "pkg_908266e4db",
+        "package_id": "pkg_bf47039caf",
         "product_id": "prod_display_ros",
         "impressions": 1238839,
         "spend": 10000,
@@ -4483,11 +4513,11 @@
      }
     ]
    },
-   "seq": 100
+   "seq": 101
   },
   {
    "actor": "buyer",
-   "ts": 1781190048643,
+   "ts": 1781194080050,
    "lane": "buyer",
    "phase": "delivery",
    "kind": "state",
@@ -4508,7 +4538,7 @@
      "packages": [
       {
        "role": "CTV primary",
-       "package_id": "pkg_8c2c25074a",
+       "package_id": "pkg_b6872f1ddb",
        "product_id": "prod_ctv_primetime",
        "impressions": 376375,
        "spend": 12796.76,
@@ -4526,7 +4556,7 @@
       },
       {
        "role": "Display support",
-       "package_id": "pkg_908266e4db",
+       "package_id": "pkg_bf47039caf",
        "product_id": "prod_display_ros",
        "impressions": 1238839,
        "spend": 10000,
@@ -4619,11 +4649,11 @@
      ]
     }
    },
-   "seq": 101
+   "seq": 102
   },
   {
    "actor": "seller",
-   "ts": 1781190049737,
+   "ts": 1781194081111,
    "lane": "seller",
    "phase": "delivery",
    "kind": "state",
@@ -4637,12 +4667,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "active",
        "revision": 2,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -4656,62 +4687,7 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
-         "product_name": "MeridianPost.com — Run-of-Site Display",
-         "delivery_type": "non_guaranteed",
-         "budget": 10000,
-         "bid_price": 10.2,
-         "pacing": "asap",
-         "paused": false,
-         "impressions": 1238839,
-         "spend": 10000,
-         "goal_impressions": null,
-         "delivery_status": "completed",
-         "creatives": 2
-        }
-       ]
-      }
-     ]
-    }
-   },
-   "seq": 102
-  },
-  {
-   "actor": "seller",
-   "ts": 1781190050848,
-   "lane": "seller",
-   "phase": "delivery",
-   "kind": "state",
-   "simDay": 14,
-   "title": "Ad server: day 14 of 14",
-   "note": "Ad server served ~34,022 impressions across active line items on simulated day 14.",
-   "data": {
-    "panel": "adserver",
-    "data": {
-     "simDay": 14,
-     "flightDays": 14,
-     "buys": [
-      {
-       "media_buy_id": "mb_20181abc65",
-       "status": "completed",
-       "revision": 2,
-       "packages": [
-        {
-         "package_id": "pkg_8c2c25074a",
-         "product_name": "Meridian+ CTV — Primetime Streaming",
-         "delivery_type": "guaranteed",
-         "budget": 15000,
-         "bid_price": null,
-         "pacing": "even",
-         "paused": false,
-         "impressions": 441176,
-         "spend": 15000,
-         "goal_impressions": 441176,
-         "delivery_status": "completed",
-         "creatives": 1
-        },
-        {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -4732,39 +4708,14 @@
    "seq": 103
   },
   {
-   "actor": "buyer",
-   "ts": 1781190050849,
-   "lane": "wire",
-   "phase": "optimization",
-   "kind": "wire.request",
-   "direction": "buyer->seller",
-   "taskName": "get_media_buy_delivery",
-   "ref": "call_04eb5db280",
-   "compact": true,
-   "title": "→ get_media_buy_delivery",
-   "note": "Routine delivery poll (every ~2 flight days here; hourly/daily in production).",
-   "data": {
-    "method": "tools/call",
-    "params": {
-     "name": "get_media_buy_delivery",
-     "arguments": {
-      "media_buy_ids": [
-       "mb_20181abc65"
-      ]
-     }
-    }
-   },
-   "seq": 104
-  },
-  {
    "actor": "seller",
-   "ts": 1781190050848,
+   "ts": 1781194082216,
    "lane": "seller",
-   "phase": "wrapup",
+   "phase": "delivery",
    "kind": "state",
    "simDay": 14,
-   "title": "Ad server: flight completed",
-   "note": "mb_20181abc65 finished its flight — guarantees delivered in full, auction line stopped at budget.",
+   "title": "Ad server: day 14 of 14",
+   "note": "Ad server served ~34,022 impressions across active line items on simulated day 14.",
    "data": {
     "panel": "adserver",
     "data": {
@@ -4772,12 +4723,13 @@
      "flightDays": 14,
      "buys": [
       {
-       "media_buy_id": "mb_20181abc65",
+       "media_buy_id": "mb_ce89781a71",
        "status": "completed",
        "revision": 2,
+       "flight_days": 14,
        "packages": [
         {
-         "package_id": "pkg_8c2c25074a",
+         "package_id": "pkg_b6872f1ddb",
          "product_name": "Meridian+ CTV — Primetime Streaming",
          "delivery_type": "guaranteed",
          "budget": 15000,
@@ -4791,7 +4743,63 @@
          "creatives": 1
         },
         {
-         "package_id": "pkg_908266e4db",
+         "package_id": "pkg_bf47039caf",
+         "product_name": "MeridianPost.com — Run-of-Site Display",
+         "delivery_type": "non_guaranteed",
+         "budget": 10000,
+         "bid_price": 10.2,
+         "pacing": "asap",
+         "paused": false,
+         "impressions": 1238839,
+         "spend": 10000,
+         "goal_impressions": null,
+         "delivery_status": "completed",
+         "creatives": 2
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "seq": 104
+  },
+  {
+   "actor": "seller",
+   "ts": 1781194082216,
+   "lane": "seller",
+   "phase": "wrapup",
+   "kind": "state",
+   "simDay": 14,
+   "title": "Ad server: flight completed",
+   "note": "mb_ce89781a71 finished its flight — guarantees delivered in full, auction line stopped at budget.",
+   "data": {
+    "panel": "adserver",
+    "data": {
+     "simDay": 14,
+     "flightDays": 14,
+     "buys": [
+      {
+       "media_buy_id": "mb_ce89781a71",
+       "status": "completed",
+       "revision": 2,
+       "flight_days": 14,
+       "packages": [
+        {
+         "package_id": "pkg_b6872f1ddb",
+         "product_name": "Meridian+ CTV — Primetime Streaming",
+         "delivery_type": "guaranteed",
+         "budget": 15000,
+         "bid_price": null,
+         "pacing": "even",
+         "paused": false,
+         "impressions": 441176,
+         "spend": 15000,
+         "goal_impressions": 441176,
+         "delivery_status": "completed",
+         "creatives": 1
+        },
+        {
+         "package_id": "pkg_bf47039caf",
          "product_name": "MeridianPost.com — Run-of-Site Display",
          "delivery_type": "non_guaranteed",
          "budget": 10000,
@@ -4813,21 +4821,70 @@
   },
   {
    "actor": "buyer",
-   "ts": 1781190050852,
+   "ts": 1781194082263,
+   "lane": "wire",
+   "phase": "optimization",
+   "kind": "wire.request",
+   "direction": "buyer->seller",
+   "taskName": "get_media_buy_delivery",
+   "ref": "call_e3448966b1",
+   "compact": true,
+   "title": "→ get_media_buy_delivery",
+   "note": "Routine delivery poll (every ~2 flight days here; hourly/daily in production).",
+   "data": {
+    "method": "tools/call",
+    "params": {
+     "name": "get_media_buy_delivery",
+     "arguments": {
+      "media_buy_ids": [
+       "mb_ce89781a71"
+      ]
+     }
+    }
+   },
+   "seq": 106
+  },
+  {
+   "actor": "seller",
+   "ts": 1781194082268,
+   "lane": "seller",
+   "phase": "delivery",
+   "kind": "state",
+   "title": "Reporting: delivery snapshot served",
+   "note": "Reporting system aggregated 1 media buy(s): 1,680,015 impressions, $25,000 spend to date.",
+   "data": {
+    "panel": "reporting",
+    "data": {
+     "aggregated_totals": {
+      "impressions": 1680015,
+      "spend": 25000,
+      "clicks": 1487,
+      "completed_views": 405884
+     },
+     "media_buy_count": 1,
+     "sim_day": 14,
+     "flight_days": 14
+    }
+   },
+   "seq": 107
+  },
+  {
+   "actor": "buyer",
+   "ts": 1781194082270,
    "lane": "wire",
    "phase": "optimization",
    "kind": "wire.response",
    "direction": "seller->buyer",
    "taskName": "get_media_buy_delivery",
-   "ref": "call_04eb5db280",
+   "ref": "call_e3448966b1",
    "compact": true,
-   "ms": 1,
+   "ms": 3,
    "title": "← get_media_buy_delivery [completed]",
    "note": "",
    "data": {
     "adcp_version": "3.0.15",
-    "context_id": "ctx_7cf10279be",
-    "task_id": "task_06433530e7",
+    "context_id": "ctx_0efeecd1b9",
+    "task_id": "task_001fe011b2",
     "status": "completed",
     "message": null,
     "currency": "USD",
@@ -4840,7 +4897,7 @@
     },
     "media_buy_deliveries": [
      {
-      "media_buy_id": "mb_20181abc65",
+      "media_buy_id": "mb_ce89781a71",
       "status": "completed",
       "is_final": true,
       "totals": {
@@ -4852,7 +4909,7 @@
       },
       "by_package": [
        {
-        "package_id": "pkg_8c2c25074a",
+        "package_id": "pkg_b6872f1ddb",
         "product_id": "prod_ctv_primetime",
         "impressions": 441176,
         "spend": 15000,
@@ -4869,7 +4926,7 @@
         "currency": "USD"
        },
        {
-        "package_id": "pkg_908266e4db",
+        "package_id": "pkg_bf47039caf",
         "product_id": "prod_display_ros",
         "impressions": 1238839,
         "spend": 10000,
@@ -4977,35 +5034,11 @@
      }
     ]
    },
-   "seq": 106
-  },
-  {
-   "actor": "seller",
-   "ts": 1781190050852,
-   "lane": "seller",
-   "phase": "delivery",
-   "kind": "state",
-   "title": "Reporting: delivery snapshot served",
-   "note": "Reporting system aggregated 1 media buy(s): 1,680,015 impressions, $25,000 spend to date.",
-   "data": {
-    "panel": "reporting",
-    "data": {
-     "aggregated_totals": {
-      "impressions": 1680015,
-      "spend": 25000,
-      "clicks": 1487,
-      "completed_views": 405884
-     },
-     "media_buy_count": 1,
-     "sim_day": 14,
-     "flight_days": 14
-    }
-   },
-   "seq": 107
+   "seq": 108
   },
   {
    "actor": "buyer",
-   "ts": 1781190050854,
+   "ts": 1781194082273,
    "lane": "buyer",
    "phase": "delivery",
    "kind": "state",
@@ -5026,7 +5059,7 @@
      "packages": [
       {
        "role": "CTV primary",
-       "package_id": "pkg_8c2c25074a",
+       "package_id": "pkg_b6872f1ddb",
        "product_id": "prod_ctv_primetime",
        "impressions": 441176,
        "spend": 15000,
@@ -5044,7 +5077,7 @@
       },
       {
        "role": "Display support",
-       "package_id": "pkg_908266e4db",
+       "package_id": "pkg_bf47039caf",
        "product_id": "prod_display_ros",
        "impressions": 1238839,
        "spend": 10000,
@@ -5149,21 +5182,21 @@
      ]
     }
    },
-   "seq": 108
+   "seq": 109
   },
   {
    "actor": "buyer",
-   "ts": 1781190050855,
+   "ts": 1781194082274,
    "lane": "wire",
    "phase": "wrapup",
    "kind": "phase",
    "title": "Phase 9 · Wrap-up",
    "note": "Flight complete — final numbers vs the plan.",
-   "seq": 109
+   "seq": 110
   },
   {
    "actor": "buyer",
-   "ts": 1781190050856,
+   "ts": 1781194082275,
    "lane": "buyer",
    "phase": "wrapup",
    "kind": "state",
@@ -5172,7 +5205,7 @@
    "data": {
     "panel": "wrap",
     "data": {
-     "media_buy_id": "mb_20181abc65",
+     "media_buy_id": "mb_ce89781a71",
      "goal_impressions": 1540000,
      "delivered_impressions": 1680015,
      "goal_attainment": "109%",
@@ -5201,21 +5234,21 @@
      "optimization": "1 mid-flight intervention (final display bid $10.20, asap pacing); line recovered to full delivery."
     }
    },
-   "seq": 110
-  },
-  {
-   "actor": "buyer",
-   "ts": 1781190050856,
-   "lane": "buyer",
-   "phase": "wrapup",
-   "kind": "thought",
-   "title": "Campaign complete",
-   "note": "KPI: 109% of the 1,540,000-impression goal at $14.88 blended eCPM. 1 mid-flight intervention (final display bid $10.20, asap pacing); line recovered to full delivery. The full lifecycle — discovery, IO approval, creatives (incl. a policy rejection), delivery, optimization — ran agent-to-agent over AdCP.",
    "seq": 111
   },
   {
    "actor": "buyer",
-   "ts": 1781190050857,
+   "ts": 1781194082275,
+   "lane": "buyer",
+   "phase": "wrapup",
+   "kind": "thought",
+   "title": "Campaign complete",
+   "note": "KPI: 109% of the 1,540,000-impression goal at $14.88 blended eCPM (target ≤ $16 — met). 1 mid-flight intervention (final display bid $10.20, asap pacing); line recovered to full delivery. The full lifecycle — discovery, IO approval, creatives (incl. a policy rejection), delivery, optimization — ran agent-to-agent over AdCP.",
+   "seq": 112
+  },
+  {
+   "actor": "buyer",
+   "ts": 1781194082276,
    "lane": "wire",
    "phase": "wrapup",
    "kind": "system",
@@ -5223,7 +5256,7 @@
    "note": "Scenario finished.",
    "data": {
     "summary": {
-     "media_buy_id": "mb_20181abc65",
+     "media_buy_id": "mb_ce89781a71",
      "goal_impressions": 1540000,
      "delivered_impressions": 1680015,
      "goal_attainment": "109%",
@@ -5252,7 +5285,7 @@
      "optimization": "1 mid-flight intervention (final display bid $10.20, asap pacing); line recovered to full delivery."
     }
    },
-   "seq": 112
+   "seq": 113
   }
  ]
 }

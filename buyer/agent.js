@@ -27,6 +27,7 @@ import { rpc, callTool } from '../lib/rpc.js';
 import { id, sleep, round2 } from '../lib/ids.js';
 import { URLS, BUYER_AUTH_TOKEN, SIM } from '../lib/config.js';
 import { ADVERTISER, CREATIVE_LIBRARY, findCreative, findAlternative } from './creatives.js';
+import { parseBrief } from './planner.js';
 
 export const DEFAULT_INPUT = {
   brief:
@@ -37,7 +38,6 @@ export const DEFAULT_INPUT = {
 
 const AUTH_HEADERS = { 'x-adcp-auth': `Bearer ${BUYER_AUTH_TOKEN}` };
 const LIBRARY_FORMATS = new Set(CREATIVE_LIBRARY.map((c) => c.format_id));
-const FLIGHT = SIM.flightDays;
 const money = (n) => '$' + Number(n).toLocaleString(undefined, { maximumFractionDigits: 0 });
 
 export async function runScenario({ input, bus, waitForWebhook, ctl }) {
@@ -77,28 +77,35 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   }
 
   // ── 1 · BRIEF ────────────────────────────────────────────────────────────
-  await phase('brief', 'Phase 1 · Campaign brief', 'The advertiser hands the buyer agent a goal, a budget, and constraints.');
-  const budget = Math.max(0, Number(input.budget) || 0);
+  await phase('brief', 'Phase 1 · Campaign brief', 'The advertiser hands the buyer agent a goal, a budget, and constraints — all parsed from the brief text.');
+  const parsed = parseBrief(input.brief, Math.max(0, Number(input.budget) || 0));
+  const budget = parsed.budget;
   await panel('brief', 'brief', {
-    advertiser: ADVERTISER.name, product: ADVERTISER.product, budget, currency: 'USD',
-    flight_days: FLIGHT, brief: input.brief, po_number: input.po_number,
-  }, 'Brief received', `${ADVERTISER.name} briefs the agent: ${money(budget)} over ${FLIGHT} days.`);
+    advertiser: ADVERTISER.name, product: ADVERTISER.product, budget, currency: 'USD', budget_source: parsed.budget_source,
+    flight_days: parsed.flight_days, brief: input.brief, po_number: input.po_number,
+  }, 'Brief received', `${ADVERTISER.name} briefs the agent: ${money(budget)} over ${parsed.flight_days} days.`);
 
-  const wantsCtv = /ctv|streaming|connected.?tv|video/i.test(input.brief);
-  const wantsDisplay = /display|banner|news.?site/i.test(input.brief);
-  const channels = [wantsCtv && 'ctv', wantsDisplay && 'display'].filter(Boolean);
-  if (!channels.length) channels.push('display');
-  const desiredSplit = { ctv: channels.includes('ctv') ? (channels.includes('display') ? 0.6 : 1) : 0, display: channels.includes('display') ? (channels.includes('ctv') ? 0.4 : 1) : 0 };
+  await t('brief', `Brief parsed — ${parsed.understood.length} parameters understood`,
+    parsed.understood.join(' · ') + (parsed.warnings.length ? ` — Heads-up: ${parsed.warnings.join('; ')}.` : ''));
+
+  const channels = parsed.channels;
+  const bothCore = channels.includes('ctv') && channels.includes('display');
+  const desiredSplit = parsed.split
+    ? { ctv: channels.includes('ctv') ? parsed.split.ctv : 0, display: channels.includes('display') ? parsed.split.display : 0 }
+    : { ctv: channels.includes('ctv') ? (bothCore ? 0.6 : 1) : 0, display: channels.includes('display') ? (bothCore ? 0.4 : 1) : 0 };
+  const targetBlended = parsed.target_blended_cpm ?? 16;
   const plan = {
+    flight_days: parsed.flight_days,
     channels,
     budgets: { ctv: Math.round(budget * desiredSplit.ctv), display: Math.round(budget * desiredSplit.display) },
     target_cpm: { ctv: 35, display: 12 },
-    goal_impressions: Math.round(((budget / 16) * 1000) / 10000) * 10000, // preliminary, assumes 60/40 mix
-    geo: ['Chicago (DMA 602)', 'New York (DMA 501)'],
-    kpi: 'Awareness — maximize quality reach; CTV completion rate ≥ 90%',
+    target_blended_cpm: targetBlended,
+    goal_impressions: parsed.goal_override ?? Math.round(((budget / targetBlended) * 1000) / 10000) * 10000,
+    geo: parsed.national ? ['United States (national)'] : parsed.metros.map((m) => `${m.name} (DMA ${m.code})`),
+    kpi: `Awareness — ${parsed.goal_override ? `${parsed.goal_override.toLocaleString()} impressions (stated)` : 'maximize quality reach'}; blended eCPM ≤ $${targetBlended}`,
   };
   await t('brief', 'Media plan derived',
-    `Planner reads the brief: channels [${channels.join(' + ')}], desired split ${channels.map((c) => `${c} ${Math.round(desiredSplit[c] * 100)}% (${money(plan.budgets[c])})`).join(' · ')}. Preliminary goal ≥ ${plan.goal_impressions.toLocaleString()} impressions, geo focus Chicago + NYC. Final allocation depends on what inventory discovery returns.`);
+    `Planner turns the parsed brief into a plan: ${plan.flight_days}-day flight, split ${['ctv', 'display'].filter((c) => channels.includes(c)).map((c) => `${c} ${Math.round(desiredSplit[c] * 100)}% (${money(plan.budgets[c])})`).join(' · ')}, geo ${plan.geo.join(' + ')}. Preliminary goal ≥ ${plan.goal_impressions.toLocaleString()} impressions. Final allocation depends on what inventory discovery returns.`);
   await panel('brief', 'plan', plan, 'Media plan ready');
   if (aborted()) return;
 
@@ -164,10 +171,10 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   const capacityFor = (p, targeting) => {
     const pricing = p.pricing_options[0];
     if (p.delivery_type === 'guaranteed') {
-      return Math.round((((p.estimated_daily_impressions.run_of_network * FLIGHT * 0.85 * pricing.price) / 1000) * 0.95));
+      return Math.round((((p.estimated_daily_impressions.run_of_network * plan.flight_days * 0.85 * pricing.price) / 1000) * 0.95));
     }
     const est = targeting === 'geo' ? p.estimated_daily_impressions.geo_targeted : p.estimated_daily_impressions.run_of_network;
-    return Math.round((est * 0.72 * pricing.price_guidance.p75 * FLIGHT) / 1000);
+    return Math.round((est * 0.72 * pricing.price_guidance.p75 * plan.flight_days) / 1000);
   };
 
   const pickFor = (ch) =>
@@ -225,12 +232,12 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
         sel.budget = sel.capacity;
       }
     } else {
-      const capGeo = capacityFor(sel.product, 'geo');
+      const capGeo = parsed.national ? 0 : capacityFor(sel.product, 'geo');
       const capNat = capacityFor(sel.product, 'national');
-      sel.targeting = sel.budget <= capGeo ? 'geo' : 'national';
+      sel.targeting = parsed.national ? 'national' : sel.budget <= capGeo ? 'geo' : 'national';
       sel.capacity = sel.targeting === 'geo' ? capGeo : capNat;
-      if (sel.targeting === 'national') {
-        adaptations.push(`${sel.key}: widened targeting metro → national — ${money(sel.budget)} exceeds the ~${money(capGeo)} Chicago+NYC auction capacity`);
+      if (sel.targeting === 'national' && !parsed.national) {
+        adaptations.push(`${sel.key}: widened targeting metro → national — ${money(sel.budget)} exceeds the ~${money(capGeo)} ${parsed.metros.map((m) => m.name).join('+')} auction capacity`);
       }
       if (sel.budget > sel.capacity) {
         adaptations.push(`${sel.key}: capped at ${money(sel.capacity)} — national auction capacity for the flight`);
@@ -264,12 +271,20 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
       : `opening at p75 $${sel.bid.toFixed(2)} — ${money(sel.budget)} needs aggressive clearing from day 1`;
   }
 
-  // Revised reach forecast from the actual allocation.
+  // Revised reach forecast from the actual allocation. A goal stated in the
+  // brief is kept verbatim (with an honesty note if the math says it's short).
   const forecast = selections.reduce((sum, sel) => {
     const cpm = sel.delivery_type === 'guaranteed' ? sel.pricing.price : sel.pricing.price_guidance.p50;
     return sum + (sel.budget / cpm) * 1000;
   }, 0);
-  plan.goal_impressions = Math.round((forecast * 0.95) / 10000) * 10000;
+  if (parsed.goal_override) {
+    plan.goal_impressions = parsed.goal_override;
+    if (forecast < parsed.goal_override * 0.97) {
+      adaptations.push(`stated goal of ${parsed.goal_override.toLocaleString()} impressions exceeds what ${money(selections.reduce((s, x) => s + x.budget, 0))} buys at current prices (forecast ≈ ${Math.round(forecast).toLocaleString()}) — attainment will be reported honestly`);
+    }
+  } else {
+    plan.goal_impressions = Math.round((forecast * 0.95) / 10000) * 10000;
+  }
   plan.budgets = { ctv: selections.find((s) => s.key === 'ctv')?.budget || 0, display: selections.find((s) => s.key === 'display')?.budget || 0 };
   plan.display_targeting = selections.find((s) => s.key === 'display')?.targeting || null;
   plan.unplaced = unplaced;
@@ -288,15 +303,16 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
 
   // ── 4 · ORDER ────────────────────────────────────────────────────────────
   await phase('order', 'Phase 4 · Insertion order', `Buyer submits create_media_buy with ${selections.length} package${selections.length === 1 ? '' : 's'}.`);
-  const geoOverlay = {
-    geo_metros: [
-      { system: 'nielsen_dma', code: '602', name: 'Chicago' },
-      { system: 'nielsen_dma', code: '501', name: 'New York' },
-    ],
-    frequency_cap: { suppress: { interval: 30, unit: 'minutes' } },
-  };
+  const geoOverlay = parsed.metros.length
+    ? {
+        geo_metros: parsed.metros.map((m) => ({ system: 'nielsen_dma', code: m.code, name: m.name })),
+        frequency_cap: { suppress: { interval: 30, unit: 'minutes' } },
+      }
+    : null;
   const nationalOverlay = { geo_countries: ['US'], frequency_cap: { suppress: { interval: 30, unit: 'minutes' } } };
-  const endTime = new Date(Date.now() + FLIGHT * 24 * 3600 * 1000).toISOString();
+  // Flight dates carry the parsed duration — the seller derives its flight
+  // length from these, exactly as a real IO would.
+  const endTime = new Date(Date.now() + plan.flight_days * 24 * 3600 * 1000).toISOString();
   const orderRes = await wire('create_media_buy', {
     brand: { name: ADVERTISER.name, domain: ADVERTISER.domain },
     po_number: input.po_number,
@@ -309,7 +325,7 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
       budget: sel.budget,
       ...(sel.delivery_type === 'guaranteed' ? {} : { bid_price: sel.bid }),
       pacing: 'even',
-      targeting_overlay: sel.targeting === 'national' ? nationalOverlay : geoOverlay,
+      targeting_overlay: sel.targeting === 'national' ? nationalOverlay : (geoOverlay ?? nationalOverlay),
       context: { line_item: sel.key },
     })),
     webhook_url: URLS.buyerWebhook,
@@ -433,8 +449,10 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   let optimizationPhaseEmitted = false;
   let firstReportNoted = false;
   let final = null;
+  // Scale the intervention point to the flight: ~35% in (day 5 of a 14-day flight).
+  const interventionDay = Math.max(2, Math.ceil(plan.flight_days * 0.35));
 
-  for (let poll = 0; poll < 80; poll++) {
+  for (let poll = 0; poll < plan.flight_days + 30; poll++) {
     await sleep(2 * SIM.tickMs);
     if (aborted()) return;
     const rep = await wire('get_media_buy_delivery', { media_buy_ids: [mediaBuyId] },
@@ -463,7 +481,7 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
     for (const sel of selections) {
       const r = repFor(sel);
       if (!r || sel.delivery_type === 'guaranteed') continue;
-      const eligible = d.status === 'active' && r.delivery_status === 'delivering' && d.days_elapsed >= 5
+      const eligible = d.status === 'active' && r.delivery_status === 'delivering' && d.days_elapsed >= interventionDay
         && r.pacing_index < 0.8 && interventions < 3 && poll - lastInterventionPoll >= 2;
       if (!eligible) continue;
 
@@ -545,7 +563,7 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   await panel('wrapup', 'wrap', summary, 'Final campaign report',
     `Delivered ${fd.totals.impressions.toLocaleString()} impressions (${summary.goal_attainment} of the revised goal) for ${money(fd.totals.spend)} — ${Math.round((fd.totals.spend / Math.max(1, summary.placed_budget)) * 100)}% of placed budget, blended eCPM $${blended}.${unplaced ? ` ${money(unplaced)} was flagged unplaced up front (beyond this seller's flight capacity).` : ''}`);
   await t('wrapup', 'Campaign complete',
-    `KPI: ${summary.goal_attainment} of the ${plan.goal_impressions.toLocaleString()}-impression goal at $${blended} blended eCPM. ${summary.optimization} The full lifecycle — discovery, ${orderRes.status === 'submitted' ? 'IO approval, ' : ''}creatives${rejected.length ? ' (incl. a policy rejection)' : ''}, delivery${interventions ? ', optimization' : ''} — ran agent-to-agent over AdCP.`);
+    `KPI: ${summary.goal_attainment} of the ${plan.goal_impressions.toLocaleString()}-impression goal at $${blended} blended eCPM (target ≤ $${plan.target_blended_cpm} — ${blended <= plan.target_blended_cpm ? 'met' : 'missed'}). ${summary.optimization} The full lifecycle — discovery, ${orderRes.status === 'submitted' ? 'IO approval, ' : ''}creatives${rejected.length ? ' (incl. a policy rejection)' : ''}, delivery${interventions ? ', optimization' : ''} — ran agent-to-agent over AdCP.`);
   await bus.emit({ lane: 'wire', phase: 'wrapup', kind: 'system', title: 'scenario.complete', note: 'Scenario finished.', data: { summary } });
   return summary;
 }
