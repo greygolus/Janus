@@ -40,6 +40,22 @@ The default scenario: **$25,000, 14-day flight** (1 simulated day ≈ 1.1 s, so 
 run takes ~45 s). The brief is editable in the dashboard before you press Run — it
 travels verbatim inside `get_products`.
 
+**The brief is the steering wheel** — the buyer agent parses the brief text itself
+([buyer/planner.js](buyer/planner.js)), so you drive the whole buy by typing:
+
+| You write… | The agent does… |
+|---|---|
+| `3 weeks`, `10 days`, `one month` | sets the IO flight dates (seller derives its flight from them) |
+| `$40k budget`, `$1.2m` | budget from text — overrides the form field |
+| `Los Angeles and Seattle` | metro targeting overlays (Nielsen DMA codes, 16 metros known) |
+| `nationwide` / no city named | national targeting |
+| `display only`, `no display`, `70% ctv` | channel selection and split |
+| `keep CPM under $14` | efficiency KPI, tracked in the wrap-up |
+| `2 million impressions` | explicit reach goal, with an honesty note if the budget can't buy it |
+
+Every extracted parameter is shown in the buyer's reasoning log ("Brief parsed — N
+parameters understood"), and the parser is the marked seam where an LLM would slot in.
+
 **Any budget works** — the buyer adapts its plan to what the inventory can actually
 absorb: below CTV minimums it goes display-only ($2k); mid budgets trigger
 minimum-spend repair ($12k → CTV raised to its $10k floor); large display budgets
