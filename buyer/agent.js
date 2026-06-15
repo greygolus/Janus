@@ -124,49 +124,129 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   await panel('brief', 'plan', plan, 'Media plan ready');
   if (aborted()) return;
 
-  // ── 2 · DISCOVERY ────────────────────────────────────────────────────────
-  await phase('discovery', 'Phase 2 · Discovery', 'Buyer connects to the sales agent and asks for products matching the brief.');
+  // ── 2 · DISCOVERY (adagents.json → connect) ──────────────────────────────
+  await phase('discovery', 'Phase 2 · Discovery', 'Buyer discovers the seller from its domain (adagents.json), then connects over MCP.');
+  // Fetch the publisher's adagents.json — the "robots.txt for advertising".
+  const adRef = id('call');
+  await bus.emit({ lane: 'wire', phase: 'discovery', kind: 'wire.request', direction: 'buyer->seller', taskName: 'GET /.well-known/adagents.json', ref: adRef, title: '→ adagents.json', note: 'Before any MCP connection: read the publisher’s domain file to learn who is authorized to sell its inventory.', data: { method: 'GET', url: URLS.sellerAdagents } });
+  let adagents = {};
+  try {
+    const r = await fetch(URLS.sellerAdagents, { headers: { accept: 'application/json' } });
+    adagents = await r.json();
+  } catch { /* discovery file unavailable */ }
+  await bus.emit({ lane: 'wire', phase: 'discovery', kind: 'wire.response', direction: 'seller->buyer', taskName: 'GET /.well-known/adagents.json', ref: adRef, title: '← adagents.json [200]', note: '', data: adagents });
+
+  const authorizedAgent = (adagents.authorized_agents || []).find((a) => a.url === URLS.sellerMcp) || (adagents.authorized_agents || [])[0];
+  if (!authorizedAgent) {
+    return failScenario('No authorized sales agent found in the publisher’s adagents.json — cannot establish a trusted supply path.');
+  }
+  await panel('discovery', 'discovery', {
+    publisher: adagents.publisher?.name, properties: adagents.properties || [],
+    agent_url: authorizedAgent.url, authorized_for: authorizedAgent.authorized_for, protocols: authorizedAgent.protocols,
+  }, 'Seller discovered & authorized', `${adagents.publisher?.name} lists ${(adagents.properties || []).length} properties; the sales agent at ${authorizedAgent.url} is authorized for ${(authorizedAgent.protocols || []).join(' + ')}.`);
+  await t('discovery', 'Authorized supply path verified',
+    `adagents.json confirms ${authorizedAgent.url} is authorized to sell ${adagents.publisher?.name} inventory (${authorizedAgent.authorized_for}). This is AdCP’s trust layer — I only transact with agents the publisher vouches for.`);
+
   await wire('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'janus-buyer-agent', version: '1.0.0' } },
     { phaseKey: 'discovery', note: 'MCP handshake: agree on protocol version and capabilities.', method: 'initialize' });
   const toolList = await wire('tools/list', {}, { phaseKey: 'discovery', note: 'Capability discovery: which AdCP tasks does this sales agent support?', method: 'tools/list' });
-  const needed = ['get_products', 'create_media_buy', 'sync_creatives', 'get_media_buy_delivery', 'update_media_buy'];
+  const needed = ['sync_accounts', 'get_products', 'get_signals', 'create_media_buy', 'sync_creatives', 'get_media_buy_delivery', 'update_media_buy'];
   const offered = (toolList.tools || []).map((x) => x.name);
-  await t('discovery', 'Capability check passed', `Seller offers ${offered.length} AdCP tasks — all ${needed.length} required for this campaign are present (${needed.join(', ')}).`);
+  const haveAll = needed.every((n) => offered.includes(n));
+  await t('discovery', 'Capability check passed', `Seller offers ${offered.length} AdCP tasks across media-buy + signals + accounts — all ${needed.length} I need are present${haveAll ? '' : ' (missing: ' + needed.filter((n) => !offered.includes(n)).join(', ') + ')'}.`);
+  if (aborted()) return;
 
+  // ── 3 · ONBOARDING (sync_accounts) ───────────────────────────────────────
+  await phase('onboarding', 'Phase 3 · Onboarding', 'One sync_accounts call declares the brand, agency, and billing — no portal forms.');
+  const onboard = await wire('sync_accounts', {
+    account: { brand: { name: ADVERTISER.name, domain: ADVERTISER.domain } },
+    brand: { name: ADVERTISER.name, domain: ADVERTISER.domain },
+    operator: { name: 'Janus Agency', domain: 'janus.agency.example', role: 'agency' },
+    billing: { terms: 'NET30', currency: 'USD', po_number: input.po_number },
+  }, { phaseKey: 'onboarding', note: 'AdCP accounts protocol: brand + operating agency + billing in a single JSON object, replacing weeks of onboarding.' });
+  const accountId = onboard.account_id;
+  await t('onboarding', 'Account active', `Seller confirmed account ${accountId} active for ${onboard.authorized_protocols?.join(' + ') || 'media-buy'}. Relationship established in one round-trip.`);
+  if (aborted()) return;
+
+  // ── 4 · INVENTORY (get_products: brief → refine) ─────────────────────────
+  await phase('inventory', 'Phase 4 · Inventory discovery', 'Brief-mode discovery, then a refine pass to narrow without a fresh RFP.');
   const discovery = await wire('get_products', {
     buying_mode: 'brief',
     brief: input.brief,
+    account_id: accountId,
     brand: { name: ADVERTISER.name, domain: ADVERTISER.domain },
     filters: { channels: plan.channels, countries: ['US'], budget_range: { currency: 'USD', max: budget } },
-  }, { phaseKey: 'discovery', note: 'The brief travels as natural language — the SELLER interprets it against its own inventory. No taxonomy mapping needed.' });
-  const products = discovery.products || [];
-  await t('discovery', `${products.length} products returned`,
-    `Seller matched the brief to ${products.length} products and explained why each is relevant (brief_relevance). ${discovery.filter_diagnostics?.length || 0} products were excluded by my filters (channel or budget minimums).`);
+  }, { phaseKey: 'inventory', note: 'The brief travels as natural language — the SELLER interprets it against its own inventory. No taxonomy mapping needed.' });
+  let products = discovery.products || [];
+  await t('inventory', `${products.length} products returned`,
+    `Seller matched the brief to ${products.length} products and explained why each is relevant (brief_relevance). ${discovery.filter_diagnostics?.length || 0} excluded by my filters.`);
   if (!products.length) {
     return failScenario(`The seller has no products this brief + budget can open (${money(budget)} is below every matching product's minimum spend). Raise the budget or broaden the brief.`);
   }
+
+  // Refine pass — layer constraints on the same result set (no re-brief).
+  const refineNote = `Prioritize Spectrum multiscreen + audience streaming for primary reach; keep one efficient companion line; DMA-targeted to ${plan.geo.join(', ')}.`;
+  const refined = await wire('get_products', {
+    buying_mode: 'refine',
+    account_id: accountId,
+    filters: { channels: plan.channels, countries: ['US'], budget_range: { currency: 'USD', max: budget } },
+    refine: [{ instruction: refineNote }],
+  }, { phaseKey: 'inventory', note: 'refine mode: iterate on the proposal without re-issuing the RFP — key for local-market negotiation.', compact: true });
+  if (refined.products?.length) products = refined.products;
+  await t('inventory', 'Refined proposal set', `Applied ${refined.refinement_applied?.length || 1} refinement — emphasizing multiscreen/audience CTV and DMA targeting. Working set: ${products.length} products.`);
   if (aborted()) return;
 
-  // ── 3 · EVALUATION & ALLOCATION ──────────────────────────────────────────
-  await phase('evaluation', 'Phase 3 · Evaluation', 'Buyer scores each product, then solves a capacity-aware allocation.');
+  // ── 5 · AUDIENCE SIGNALS (get_signals) ───────────────────────────────────
+  await phase('signals', 'Phase 5 · Audience signals', 'Describe the audience in plain language; the seller returns first-party Spectrum segments.');
+  let chosenSignals = [];
+  const signalEligible = products.some((p) => p.signal_targeting_allowed);
+  if (signalEligible) {
+    const sigRes = await wire('get_signals', {
+      signal_spec: `${ADVERTISER.product} buyers — ${input.brief}`,
+      account_id: accountId,
+      deliver_to: { geo_metros: parsed.metros.map((m) => ({ system: 'nielsen_dma', code: m.code, name: m.name })) },
+    }, { phaseKey: 'signals', note: 'AdCP signals protocol: natural-language audience spec → matching first-party segments with CPM uplift + household coverage.' });
+    chosenSignals = (sigRes.signals || []).slice(0, 2);
+    await panel('signals', 'signals_buyer', {
+      provider: sigRes.data_provider, chosen: chosenSignals,
+      all: (sigRes.signals || []).map((s) => ({ signal_id: s.signal_id, name: s.name, uplift: s.pricing_options?.[0]?.price, households: s.coverage_forecast?.households, chosen: chosenSignals.some((c) => c.signal_id === s.signal_id) })),
+    }, `${chosenSignals.length} audience segments selected`);
+    await t('signals', 'Audience layered onto the buy',
+      chosenSignals.length
+        ? `Selected ${chosenSignals.map((s) => `'${s.name}' (+$${s.pricing_options?.[0]?.price} CPM, ${(s.coverage_forecast?.households / 1e6).toFixed(1)}M HH)`).join(' and ')}. These first-party Spectrum segments ride on the signal-eligible packages — their core data advantage.`
+        : 'No segment matched the audience spec; running contextual/DMA targeting only.');
+  } else {
+    await t('signals', 'Signals skipped', 'No selected product supports audience signals; relying on DMA + contextual targeting.');
+  }
+  const signalIds = chosenSignals.map((s) => s.signal_id);
+  if (aborted()) return;
+
+  // ── 6 · EVALUATION & ALLOCATION ──────────────────────────────────────────
+  await phase('evaluation', 'Phase 6 · Evaluation', 'Buyer scores each product, then solves a capacity-aware allocation.');
+  // Map Spectrum's channels into two buyer buckets: a TV/video primary
+  // (CTV, multiscreen, linear, VOD) and a display companion.
+  const VIDEO_CHANNELS = new Set(['ctv', 'multiscreen', 'linear', 'vod']);
+  const bucketOf = (ch) => (VIDEO_CHANNELS.has(ch) ? 'ctv' : ch);
   const rows = products.map((p) => {
     const ch = p.channels[0];
+    const bucket = bucketOf(ch);
     const pricing = p.pricing_options[0];
     let score = 0;
     const reasons = [];
-    if (plan.channels.includes(ch)) { score += 30; reasons.push('in-plan channel'); }
+    if (plan.channels.includes(bucket)) { score += 30; reasons.push('in-plan channel'); }
     else { reasons.push(`channel '${ch}' not in plan`); }
     if (!p.format_ids.some((f) => LIBRARY_FORMATS.has(f))) {
       score = 0; reasons.push('no matching creative asset in library');
     } else {
-      if (ch === 'ctv') {
+      if (bucket === 'ctv') {
         if (p.delivery_type === 'guaranteed') { score += 20; reasons.push('guaranteed — locks primary reach'); }
-        else { score += 6; reasons.push('non-guaranteed weaker for primary reach'); }
-      } else if (ch === 'display') {
+        else { score += 8; reasons.push('non-guaranteed — efficient audience CTV'); }
+        if (ch === 'multiscreen') { score += 6; reasons.push('multiscreen — CTV + linear in one buy'); }
+      } else if (bucket === 'display') {
         if (p.delivery_type === 'non_guaranteed') { score += 15; reasons.push('auction fits efficiency role'); }
-        else { score += 6; reasons.push('guaranteed display is premium-priced for a support channel'); }
+        else { score += 6; reasons.push('guaranteed display is premium for a support channel'); }
       }
-      const target = plan.target_cpm[ch] ?? 0;
+      const target = plan.target_cpm[bucket] ?? 0;
       if (pricing.is_fixed_price) {
         if (pricing.price <= target) { score += 22; reasons.push(`fixed $${pricing.price} ≤ $${target} target`); }
         else { reasons.push(`fixed $${pricing.price} > $${target} target`); }
@@ -174,11 +254,11 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
         if (pricing.floor_price <= target) { score += 20; reasons.push(`floor $${pricing.floor_price} ≤ target`); }
         if (pricing.price_guidance?.p50 <= target) { score += 5; reasons.push(`p50 $${pricing.price_guidance.p50} ≤ target`); }
       }
-      if (p.targeting_capabilities?.includes('geo_metros')) { score += 10; reasons.push('metro geo targeting'); }
-      if (p.signal_targeting_allowed) { score += 5; reasons.push('signals allowed'); }
+      if (p.targeting_capabilities?.some((c) => c === 'geo_dma' || c === 'geo_metros')) { score += 10; reasons.push('DMA geo targeting'); }
+      if (p.signal_targeting_allowed) { score += 6; reasons.push('first-party audience signals'); }
       if (p.min_spend > budget) { score = Math.min(score, 10); reasons.push(`min spend ${money(p.min_spend)} exceeds total budget`); }
     }
-    return { product: p, product_id: p.product_id, name: p.name, channel: ch, delivery_type: p.delivery_type, score, reasons, pricing };
+    return { product: p, product_id: p.product_id, name: p.name, channel: ch, bucket, delivery_type: p.delivery_type, score, reasons, pricing };
   }).sort((a, b) => b.score - a.score);
 
   // Buyer-side capacity estimate (plan to ~72% of theoretical auction max so
@@ -192,17 +272,17 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
     return Math.round((est * 0.72 * pricing.price_guidance.p75 * plan.flight_days) / 1000);
   };
 
-  const pickFor = (ch) =>
-    rows.filter((r) => r.channel === ch && r.score > 10 && r.product.min_spend <= budget).sort((a, b) => b.score - a.score)[0] || null;
+  const pickFor = (bucket) =>
+    rows.filter((r) => r.bucket === bucket && r.score > 10 && r.product.min_spend <= budget).sort((a, b) => b.score - a.score)[0] || null;
 
   const selections = [];
   if (plan.channels.includes('ctv')) {
     const pick = pickFor('ctv');
-    if (pick) selections.push({ key: 'ctv', role: 'CTV primary', ...pick, budget: 0 });
+    if (pick) selections.push({ key: 'ctv', role: `Primary — ${pick.channel}`, ...pick, budget: 0 });
   }
   if (plan.channels.includes('display')) {
     const pick = pickFor('display');
-    if (pick) selections.push({ key: 'display', role: 'Display support', ...pick, budget: 0 });
+    if (pick) selections.push({ key: 'display', role: 'Companion display', ...pick, budget: 0 });
   }
   for (const r of rows) r.verdict = selections.some((s) => s.product_id === r.product_id) ? 'SELECTED' : 'passed';
   await panel('evaluation', 'eval', { rows: rows.map(({ product, pricing, ...r }) => r) }, 'Products scored',
@@ -316,19 +396,29 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
     + ` Revised reach goal: ${plan.goal_impressions.toLocaleString()} impressions.`);
   if (aborted()) return;
 
-  // ── 4 · ORDER ────────────────────────────────────────────────────────────
-  await phase('order', 'Phase 4 · Insertion order', `Buyer submits create_media_buy with ${selections.length} package${selections.length === 1 ? '' : 's'}.`);
-  const geoOverlay = parsed.metros.length
-    ? {
-        geo_metros: parsed.metros.map((m) => ({ system: 'nielsen_dma', code: m.code, name: m.name })),
-        frequency_cap: { suppress: { interval: 30, unit: 'minutes' } },
-      }
+  // ── 7 · ORDER ────────────────────────────────────────────────────────────
+  await phase('order', 'Phase 7 · Insertion order', `Buyer submits create_media_buy with ${selections.length} package${selections.length === 1 ? '' : 's'} (DMA + daypart + audience signals).`);
+  const dmaOverlay = parsed.metros.length
+    ? { geo_dma: parsed.metros.map((m) => ({ system: 'nielsen_dma', code: m.code, name: m.name })), frequency_cap: { suppress: { interval: 30, unit: 'minutes' } } }
     : null;
   const nationalOverlay = { geo_countries: ['US'], frequency_cap: { suppress: { interval: 30, unit: 'minutes' } } };
+  // Build each package's targeting overlay: DMA (Spectrum's core), a TV
+  // daypart on video primaries, and first-party audience signals where the
+  // product allows them.
+  const overlayFor = (sel) => {
+    const base = sel.targeting === 'national' ? { ...nationalOverlay } : { ...(dmaOverlay ?? nationalOverlay) };
+    if (sel.bucket === 'ctv') base.dayparts = ['primetime', 'early_fringe'];
+    if (sel.product.signal_targeting_allowed && signalIds.length) {
+      base.signal_ids = signalIds;
+      sel.appliedSignals = signalIds;
+    }
+    return base;
+  };
   // Flight dates carry the parsed duration — the seller derives its flight
   // length from these, exactly as a real IO would.
   const endTime = new Date(Date.now() + plan.flight_days * 24 * 3600 * 1000).toISOString();
   const orderRes = await wire('create_media_buy', {
+    account_id: accountId,
     brand: { name: ADVERTISER.name, domain: ADVERTISER.domain },
     po_number: input.po_number,
     start_time: 'asap',
@@ -340,12 +430,12 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
       budget: sel.budget,
       ...(sel.delivery_type === 'guaranteed' ? {} : { bid_price: sel.bid }),
       pacing: 'even',
-      targeting_overlay: sel.targeting === 'national' ? nationalOverlay : (geoOverlay ?? nationalOverlay),
+      targeting_overlay: overlayFor(sel),
       context: { line_item: sel.key },
     })),
     webhook_url: URLS.buyerWebhook,
     context: { campaign_ref: 'voltaic-ecoride-launch-2026' },
-  }, { phaseKey: 'order', note: 'The insertion order: products, budgets, flight, targeting overlays, and a webhook for async completion.' });
+  }, { phaseKey: 'order', note: 'The insertion order: products, budgets, flight, DMA + daypart + audience-signal overlays, and a webhook for async completion.' });
 
   if (orderRes.status === 'failed') {
     return failScenario(`create_media_buy was rejected: ${(orderRes.errors || []).map((e) => `${e.code}: ${e.message}`).join('; ') || orderRes.message}`);
@@ -354,7 +444,7 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   // ── 5 · APPROVAL (async task handling) ──────────────────────────────────
   let buyResult;
   if (orderRes.status === 'submitted') {
-    await phase('approval', 'Phase 5 · Async approval', 'Guaranteed inventory needs a human sign-off — the task completes out-of-band.');
+    await phase('approval', 'Phase 8 · Async approval', 'Guaranteed inventory needs a human sign-off — the task completes out-of-band.');
     await panel('approval', 'buy', { status: 'submitted', task_id: orderRes.task_id, po_number: input.po_number }, 'IO submitted',
       'Seller answered `submitted`: the task is now long-running. Buyer waits on its webhook and can poll tasks/get meanwhile.');
     await t('approval', 'Waiting without blocking', `Seller said: "${orderRes.message}" — I registered my webhook in the request, and I'll demonstrate one tasks/get poll while waiting.`);
@@ -396,7 +486,7 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   if (aborted()) return;
 
   // ── 6 · CREATIVES ────────────────────────────────────────────────────────
-  await phase('creatives', 'Phase 6 · Creatives', 'Formats are fetched, assets synced, policy review runs.');
+  await phase('creatives', 'Phase 9 · Creatives', 'Formats are fetched, assets synced, policy review runs.');
   const formatsRes = await wire('list_creative_formats', {}, { phaseKey: 'creatives', note: 'What specs must my assets meet? (dimensions, duration, file types, click rules)' });
   const neededFormats = [...new Set(selections.flatMap((sel) => sel.pkg.format_ids))];
   const available = (formatsRes.formats || []).map((f) => f.format_id);
@@ -458,7 +548,7 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   if (aborted()) return;
 
   // ── 7 · DELIVERY MONITORING (+ 8 · OPTIMIZATION) ─────────────────────────
-  await phase('delivery', 'Phase 7 · Delivery', 'Buyer polls get_media_buy_delivery and watches pacing per package.');
+  await phase('delivery', 'Phase 10 · Delivery', 'Buyer polls get_media_buy_delivery and watches pacing per package.');
   let interventions = 0;
   let lastInterventionPoll = -99;
   let optimizationPhaseEmitted = false;
@@ -506,7 +596,7 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
 
       if (!optimizationPhaseEmitted) {
         optimizationPhaseEmitted = true;
-        await phase('optimization', 'Phase 8 · Optimization', 'Underdelivery detected — buyer adjusts bid and pacing mid-flight.');
+        await phase('optimization', 'Phase 11 · Optimization', 'Underdelivery detected — buyer adjusts bid and pacing mid-flight.');
       }
       await t('optimization', `Intervention ${interventions + 1}: ${sel.role}`,
         `Day ${d.days_elapsed}: ${sel.role} has spent ${money(r.spend)} of ${money(r.budget)} (pacing ${r.pacing_index.toFixed(2)}). Diagnosis: bid $${sel.bid.toFixed(2)} clears too few auctions vs p50 $${g.p50.toFixed(2)}. Action: raise bid to $${newBid.toFixed(2)} and switch pacing to 'asap' to recover the gap.`);
@@ -544,7 +634,7 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
   if (aborted()) return;
 
   // ── 9 · WRAP-UP ─────────────────────────────────────────────────────────
-  await phase('wrapup', 'Phase 9 · Wrap-up', 'Flight complete — final numbers vs the plan.');
+  await phase('wrapup', 'Phase 12 · Wrap-up', 'Flight complete — final numbers vs the plan.');
   const finalRep = final || (await wire('get_media_buy_delivery', { media_buy_ids: [mediaBuyId] }, { phaseKey: 'wrapup', note: 'Final reconciliation pull — is_final means the seller will invoice on these numbers.' }));
   const fd = finalRep.media_buy_deliveries[0];
   const blended = fd.totals.impressions ? round2(fd.totals.spend / (fd.totals.impressions / 1000)) : 0;
@@ -570,6 +660,8 @@ export async function runScenario({ input, bus, waitForWebhook, ctl }) {
     placed_budget: selections.reduce((s, x) => s + x.budget, 0),
     unplaced_budget: unplaced,
     blended_ecpm: blended,
+    audience: chosenSignals.length ? chosenSignals.map((s) => s.name).join(', ') : 'DMA + contextual only',
+    publisher: 'Spectrum Reach',
     packages: pkgSummaries,
     optimization: interventions
       ? `${interventions} mid-flight intervention${interventions === 1 ? '' : 's'} (final display bid $${selections.find((s) => s.delivery_type !== 'guaranteed')?.bid?.toFixed(2) ?? '—'}, asap pacing); line recovered to full delivery.`

@@ -1,16 +1,21 @@
-# Janus — AdCP Buyer ⇄ Seller Agents
+# Janus — AdCP Buyer ⇄ Spectrum Reach Sales Agent
 
 Two autonomous programmatic-advertising agents that transact with each other over
 **AdCP (Ad Context Protocol)** — plus a live dashboard that shows every message,
 every internal system, and every decision, step by step.
 
-- **Janus Buyer Agent** (`:4002`) — works for the advertiser *Voltaic Cycles*. Plans a
-  campaign from a natural-language brief, discovers inventory, negotiates an insertion
-  order, manages creatives, monitors delivery, and optimizes mid-flight.
-- **Meridian Sales Agent** (`:4001`) — works for the publisher *Meridian Media Group*.
-  Exposes the AdCP media-buy tasks, interprets briefs against its catalog, runs avails
-  checks, routes guaranteed orders through a human-approval desk, reviews creatives
-  against ad policy, and serves the flight from a simulated ad server.
+- **Janus Buyer Agent** (`:4002`) — works for the advertiser *Voltaic Cycles*. Parses a
+  natural-language brief, discovers the seller from its domain, onboards, discovers and
+  refines inventory, layers first-party audience signals, negotiates an insertion order,
+  manages creatives, monitors delivery, and optimizes mid-flight.
+- **Spectrum Reach Sales Agent** (`:4001`) — an **illustrative** AdCP sales agent for
+  *Spectrum Reach* (the advertising sales business of Charter Communications). Models its
+  real shape: local/regional **CTV, multiscreen, and programmatic-linear** inventory,
+  zoned by **DMA**, with **first-party household audience signals**. Publishes an
+  `adagents.json` discovery file; exposes the AdCP accounts, media-buy, and signals
+  tasks; runs avails checks; routes guaranteed orders through a human-approval desk;
+  reviews creatives against policy; and serves the flight from a simulated ad server.
+  **Not real Spectrum Reach inventory, rates, data, or an official integration.**
 - **Hub / Dashboard** (`:4000`) — pure observability. Both agents report telemetry to
   it; the browser renders the conversation as a three-column live view with a
   **step mode** that walks the entire transaction one event at a time.
@@ -109,21 +114,22 @@ To refresh the recording after changing the scenario: `node start.js`, then
 ## Architecture
 
 ```
- BUYER SIDE (:4002)                    THE WIRE                     SELLER SIDE (:4001)
-┌───────────────────────┐                                       ┌───────────────────────┐
-│  Janus Buyer Agent    │   AdCP tasks over MCP (JSON-RPC/HTTP) │  Meridian Sales Agent │
-│  ┌─────────────────┐  │                                       │  ┌─────────────────┐  │
-│  │ Planner         │  │  ── initialize / tools/list ──────▶   │  │ Gateway (auth)  │  │
-│  │ Evaluator       │  │  ── get_products ─────────────────▶   │  │ Product catalog │  │
-│  │ Buy manager     │  │  ── create_media_buy ─────────────▶   │  │ Order desk      │  │
-│  │ Creative library│  │  ── tasks/get (poll) ─────────────▶   │  │ Creative review │  │
-│  │ Delivery monitor│  │  ◀─ webhook: task_status_changed ──   │  │ Ad server       │  │
-│  │ Optimizer       │  │  ── sync_creatives ───────────────▶   │  │ Reporting       │  │
-│  └─────────────────┘  │  ── get_media_buy_delivery ───────▶   │  └─────────────────┘  │
-│  /webhooks/adcp       │  ── update_media_buy ─────────────▶   │  /mcp                 │
-└───────────┬───────────┘                                       └───────────┬───────────┘
-            │                 telemetry (fire-and-forget)                   │
-            └───────────────────────▶  HUB :4000  ◀─────────────────────────┘
+ BUYER SIDE (:4002)                    THE WIRE                  SPECTRUM REACH AGENT (:4001)
+┌───────────────────────┐                                       ┌────────────────────────┐
+│  Janus Buyer Agent    │   AdCP over MCP (JSON-RPC/HTTP)       │  Spectrum Reach Agent  │
+│  ┌─────────────────┐  │  ── GET adagents.json ────────────▶   │  ┌──────────────────┐  │
+│  │ Brief parser    │  │  ── initialize / tools/list ──────▶   │  │ adagents.json    │  │
+│  │ Planner+Eval    │  │  ── sync_accounts ────────────────▶   │  │ Accounts         │  │
+│  │ Buy manager     │  │  ── get_products (brief+refine) ──▶    │  │ Catalog (CTV/    │  │
+│  │ Creative library│  │  ── get_signals ──────────────────▶   │  │  multiscreen/    │  │
+│  │ Delivery monitor│  │  ── create_media_buy ─────────────▶   │  │  linear)         │  │
+│  │ Optimizer       │  │  ◀─ webhook: task_status_changed ──   │  │ Audience signals │  │
+│  └─────────────────┘  │  ── sync_creatives ───────────────▶   │  │ Order desk · Ad  │  │
+│  /webhooks/adcp       │  ── get_media_buy_delivery ───────▶   │  │  server · Review │  │
+│                       │  ── update_media_buy ─────────────▶   │  └──────────────────┘  │
+└───────────┬───────────┘                                       └───────────┬────────────┘
+            │                 telemetry (fire-and-forget)                    │
+            └───────────────────────▶  HUB :4000  ◀──────────────────────────┘
                                   SSE → dashboard
 ```
 
@@ -134,145 +140,92 @@ wire column is genuine network traffic, not a mock.
 ## The scenario, step by step
 
 This is exactly what the dashboard plays back (step mode shows the same sequence one
-event at a time). Phase numbers match the panel numbers in the UI.
+event at a time). The default brief: *"Launch the EcoRide One e-bike to eco-conscious
+urban commuters in Chicago + NYC, CTV lead + companion display, awareness, premium,
+2-week flight."* — $25k.
 
-### 1 · Brief (buyer-internal)
-The advertiser hands the buyer agent a goal: *"Launch the EcoRide One e-bike to urban
-commuters in Chicago + NYC, CTV lead + display support, awareness, premium only."*
-The planner derives a media plan: **60/40 CTV-display split ($15k/$10k), ≥1.56M
-impressions at ≤$16 blended eCPM, DMAs 602 + 501.**
+1. **Brief** — the buyer parses budget, flight, DMAs, channels, goals from the text
+   (Gemma when Ollama is up, else rules), then derives a 60/40 plan: CTV/multiscreen
+   primary + companion display, ≥1.6M impressions at ≤$16 blended eCPM, DMAs 602+501.
+2. **Discovery** — fetches `/.well-known/adagents.json` from the publisher domain,
+   confirms the sales agent at `…/mcp` is **authorized** for media-buy + signals, then
+   `initialize` + `tools/list` over MCP.
+3. **Onboarding** — one `sync_accounts` declares brand (Voltaic Cycles) + operating
+   agency (Janus Agency) + billing (NET30) → an active `account_id`.
+4. **Inventory** — `get_products` in **brief** mode (natural language; the seller maps
+   it onto Spectrum's CTV/multiscreen/linear catalog with `brief_relevance` +
+   `filter_diagnostics`), then a **refine** pass that re-orders toward multiscreen +
+   audience CTV without re-issuing the brief.
+5. **Audience signals** — `get_signals` with a plain-language audience spec → Spectrum
+   first-party segments (e.g. *In-Market Auto — EV & Hybrid Intenders*, *Active
+   Lifestyle*) with CPM uplift + household coverage; the top two are layered onto the
+   signal-eligible packages.
+6. **Evaluation** — scores each product (channel fit, delivery type vs role, price vs
+   target, DMA + signals), then a capacity-aware allocation that respects minimum
+   spends and real avails. The companion display opens at a deliberately low bid.
+7. **Order** — `create_media_buy`: packages with budgets, flight (dates carry the
+   duration), **DMA + daypart + `signal_ids`** overlays, PO, and a `webhook_url`. The
+   seller validates, runs an **avails check**, and — guaranteed inventory present —
+   answers `status: "submitted"`.
+8. **Approval** — the order desk simulates a human (~4 s). The buyer polls `tasks/get`
+   once (`working`), then the seller **pushes `task_status_changed`** to
+   `/webhooks/adcp` (shared-secret header) with `media_buy_id`, `creative_deadline`,
+   and committed impressions. Status → `pending_creatives`.
+9. **Creatives** — `list_creative_formats`, then `sync_creatives` (assets +
+   assignments). The policy engine **rejects** the “#1 …” banner
+   (`UNSUBSTANTIATED_RANKING`); the buyer reads the machine-readable rejection, swaps a
+   compliant variant, re-syncs, and the buy flips to **`active`**.
+10. **Delivery** — the ad server serves ~1 flight-day/sec; the buyer polls
+    `get_media_buy_delivery` and reads per-package `pacing_index`. The guaranteed
+    primary paces ~1.0; the low-bid display underpaces.
+11. **Optimization** — once display is clearly behind, the optimizer sizes a new bid
+    from the seller's price guidance and switches to asap pacing via `update_media_buy`
+    (escalating up to 3× if needed). Display recovers to full delivery.
+12. **Wrap-up** — final `get_media_buy_delivery` with `is_final: true`: ~1.77M
+    impressions (~109% of goal), 100% of budget, blended eCPM ~$14, audience segments
+    applied. KPI scorecard posted.
 
-### 2 · Discovery (first wire contact)
-1. `initialize` — MCP handshake.
-2. `tools/list` — capability discovery: does this seller support the tasks I need?
-3. `get_products` — the brief travels **as natural language**, plus structured filters:
-
-```json
-{ "buying_mode": "brief",
-  "brief": "Launch campaign for the EcoRide One commuter e-bike. Reach eco-conscious urban commuters…",
-  "brand": { "name": "Voltaic Cycles", "domain": "voltaiccycles.example" },
-  "filters": { "channels": ["ctv", "display"], "countries": ["US"],
-               "budget_range": { "currency": "USD", "max": 25000 } } }
-```
-
-The **seller** interprets the brief against its own catalog (the buyer never needs the
-publisher's taxonomy) and returns 4 matching products with `brief_relevance`
-explanations, pricing options (fixed CPM or auction floor + `price_guidance`), and
-excludes the podcast product via `filter_diagnostics`.
-
-### 3 · Evaluation (buyer-internal)
-The evaluator scores every product on channel fit, delivery type vs role, price vs
-target, and targeting capability:
-
-| Product | Score | Verdict |
-|---|---|---|
-| Meridian+ CTV — Primetime (guaranteed, $34 fixed) | 87 | **SELECTED** — locks 441,176 impressions |
-| MeridianPost Run-of-Site Display (auction, $6 floor, p50 $8.50) | 85 | **SELECTED** — opening bid **$7.00**, deliberately under p50 |
-| Meridian+ CTV Run of Network | 76 | passed — primary reach should be guaranteed |
-| Homepage Billboard Takeover ($22 fixed) | ~36 | passed — too pricey for the support role, no 970×250 asset |
-
-The allocator then checks each pick against **minimum spends and real capacity**
-(products carry `estimated_daily_impressions`), repairs or drops what doesn't fit,
-and revises the reach goal from actual prices. That low $7 display bid is
-intentional strategy — there's slack in the flight, so test cheap reach first. It's
-also the seed of phase 8.
-
-### 4 · Order
-`create_media_buy` — one insertion order, two packages (guaranteed CTV + auction
-display), geo overlay (`nielsen_dma` 602/501), frequency cap, PO number, and a
-`webhook_url` for async completion. The seller validates products/formats/bids,
-asks its **ad server for an avails check**, then — because guaranteed inventory is
-involved — answers:
-
-```json
-{ "status": "submitted", "task_id": "task_…",
-  "message": "Guaranteed inventory — insertion order pending sales approval…" }
-```
-
-### 5 · Approval (async task lifecycle)
-The seller's **order desk** simulates a human sales planner (~4 s). Meanwhile the
-buyer demonstrates both completion patterns AdCP supports:
-- it polls once with **`tasks/get`** → `status: "working"`;
-- then the seller **pushes a webhook** (`task_status_changed`, signed with a shared
-  secret) to the buyer's `/webhooks/adcp` with the full result: `media_buy_id`,
-  package IDs, `creative_deadline`, and 441,176 **committed** CTV impressions.
-  Status: `pending_creatives`.
-
-### 6 · Creatives (rejection + autonomous recovery)
-1. `list_creative_formats` — specs for the 3 needed formats (dimensions, duration, file rules).
-2. `sync_creatives` — 3 assets + package assignments in one call. The seller's policy
-   engine approves the CTV spot and the 728×90, but **rejects** the 300×250:
-
-```json
-{ "creative_id": "cr_ecoride_300x250_claims", "status": "rejected",
-  "rejection": { "code": "UNSUBSTANTIATED_RANKING",
-                 "message": "Copy contains \"#1\" — unsubstantiated ranking requires substantiation on file…",
-                 "suggestion": "Remove the claim or provide a substantiation_url, then re-sync." } }
-```
-
-3. The buyer reads the machine-readable rejection, picks the compliant variant from
-   its library, and re-syncs. Every package now has an approved creative →
-   the seller's ad server flips the buy to **`active`** and the flight clock starts.
-
-### 7 · Delivery
-The ad server serves one flight-day per ~1.1 s. The buyer polls
-`get_media_buy_delivery` every ~2 flight-days and reads per-package
-`pacing_index`: CTV paces at ~1.00, but display sits around **0.33** — the $7 bid is
-winning too few auctions. The agent notes it, deliberately waits out early-flight
-noise, and keeps watching.
-
-### 8 · Optimization
-At day 6 with display still far behind, the optimizer sizes a new bid from the
-seller's price guidance (deep underdelivery → straight to p75) and switches the
-line to asap pacing:
-
-```json
-{ "media_buy_id": "mb_…", "revision": 1,
-  "packages": [{ "package_id": "pkg_…", "bid_price": 10.2, "pacing": "asap" }] }
-```
-
-`update_media_buy` → the seller applies it to live line items (revision 2). Win
-rate jumps an order of magnitude; display recovers to pacing 1.0 and finishes its
-full $10k. If a single intervention weren't enough, the optimizer escalates (up to
-three times, with a cooldown between attempts).
-
-### 9 · Wrap-up
-Final `get_media_buy_delivery` returns `is_final: true` (invoiceable numbers):
-**1,680,015 impressions (109% of the revised goal), $24,999.81 spend (100.0% of
-budget), $14.88 blended eCPM** — CTV delivered its guarantee exactly; display ended
-at $8.31 eCPM, under the $8.50 market mid. The buyer posts its KPI scorecard.
-
-`node verify.js` asserts this entire story (all tasks seen on the wire, `submitted`
-path taken, webhook received, one rejection + recovery, exactly one optimization,
-final pacing ≥ 0.9, goal ≥ 100%).
+`node verify.js` asserts this entire story (adagents.json fetched; sync_accounts;
+brief+refine; get_signals returns segments; `submitted` path + webhook; one rejection +
+recovery; exactly one optimization; final pacing ≥ 0.9; goal ≥ 100%). Any budget works
+— $2k goes display-only, $250k widens to national, beyond capacity is flagged unplaced.
 
 ## AdCP fidelity
 
-Speaks the **AdCP v3.0.x media-buy task set** with faithful shapes:
+Speaks the **AdCP v3.0.x discovery + accounts + media-buy + signals tasks** with
+faithful shapes:
 
-| Task | Faithful behavior |
+| Task / artifact | Faithful behavior |
 |---|---|
-| `get_products` | `buying_mode: "brief"`, natural-language brief, `filters`, products with `pricing_options`, `delivery_type`, `brief_relevance`, `filter_diagnostics` |
-| `list_creative_formats` | format specs with asset requirements |
-| `create_media_buy` | packages with `pricing_option_id`, `bid_price`, `targeting_overlay`, `pacing`; sync success **or** `status: "submitted"` for guaranteed inventory (`requires_io_approval` semantics); field-level error objects (`code`/`field`/`suggestion`) |
-| `tasks/get` + webhook | A2A-style task lifecycle: `submitted → working → completed`, push notification with shared-secret header, polling fallback |
-| `sync_creatives` | upsert semantics (`action: created/updated`), inline review statuses (`approved`/`rejected` with machine-readable rejection), assignments |
+| `adagents.json` | served at `/.well-known/adagents.json`, no auth; `authorized_agents` (url, authorized_for, authorization_type + `property_ids`, protocols) and `properties` (property_id, property_type, identifiers, tags) — AdCP's "robots.txt for advertising" trust layer |
+| `sync_accounts` | accounts protocol: declare brand + operating agency + billing in one call → `account_id`, `status`, `authorized_protocols` |
+| `get_products` | `buying_mode: "brief"` **and** `"refine"` (layer constraints, `refinement_applied`), natural-language brief, `filters`, products with `pricing_options`, `delivery_type`, `brief_relevance`, `filter_diagnostics` |
+| `get_signals` | signals protocol: natural-language `signal_spec` → first-party segments with `pricing_options` (CPM uplift), `coverage_forecast` (households), applied via `signal_ids` in the buy |
+| `list_creative_formats` | format specs (CTV/streaming video, broadcast-ready linear, companion display) with asset requirements |
+| `create_media_buy` | packages with `pricing_option_id`, `bid_price`, `targeting_overlay` (DMA + daypart + signals), `pacing`; sync success **or** `status: "submitted"` for guaranteed inventory; field-level errors (`code`/`field`/`suggestion`); flight derived from IO dates |
+| `tasks/get` + webhook | A2A-style lifecycle: `submitted → working → completed`, push with shared-secret header, polling fallback |
+| `sync_creatives` | upsert (`action: created/updated`), inline review (`approved`/`rejected` + machine-readable rejection), assignments |
 | `update_media_buy` | per-package mid-flight changes, revision counter |
-| `get_media_buy_delivery` | totals, `by_package` with `pacing_index`/`effective_cpm`, `daily_breakdown`, `is_final`, media-buy status lifecycle (`pending_creatives → active → completed`) |
+| `get_media_buy_delivery` | totals, `by_package` (`pacing_index`/`effective_cpm`), `daily_breakdown`, `is_final`, status lifecycle (`pending_creatives → active → completed`) |
 
-Deliberate simplifications (this is a teaching demo, not a certified implementation):
-plain JSON-RPC over HTTP instead of a full MCP session/A2A stack; auth is a static
-bearer token; a subset of envelope/response fields; deterministic seeded delivery
-simulation instead of real ad serving; brief interpretation by keyword matching
-(production sellers use an LLM); no signals/curation/governance protocol modules.
+Deliberate simplifications (a teaching demo, not a certified implementation): plain
+JSON-RPC over HTTP instead of a full MCP-session/A2A stack; auth is a bearer token
+(real onboarding issues credentials); a subset of envelope/response fields; deterministic
+seeded delivery simulation instead of real ad serving; brief/audience interpretation by
+Gemma-or-keywords; no curation/governance/brand protocol modules. **Spectrum Reach is
+modeled for illustration only — not real inventory, rates, audience data, or affiliation.**
 
 ## Repo layout
 
 ```
-start.js                  boot all three services        verify.js  headless e2e test
+start.js   boot all three services    verify.js  headless e2e test
+record.js  capture a run → events.json    build-share.js  single-file HTML
 lib/      config, HTTP/SSE micro-framework, JSON-RPC client, telemetry bus, ids/RNG
-seller/   server.js (AdCP endpoint, order desk, webhooks) · catalog.js · adserver.js · creativeReview.js
-buyer/    server.js (run API, webhook receiver) · agent.js (the 9-phase brain) · creatives.js
+seller/   server.js (AdCP endpoint: adagents/accounts/products/signals/buy, order desk,
+          webhooks) · catalog.js (CTV/multiscreen/linear inventory) · audiences.js
+          (first-party signals) · adagents.js · adserver.js · creativeReview.js
+buyer/    server.js (run API, webhook receiver) · agent.js (the 12-phase brain) ·
+          planner.js (rules brief parser) · llm.js (Gemma + rules merge) · creatives.js
 hub/      server.js (event store, SSE, static) · public/ (index.html, app.js, style.css)
 ```
 

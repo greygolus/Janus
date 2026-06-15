@@ -28,7 +28,8 @@ export function createAdServer({ bus, flightDays: defaultFlightDays, tickMs, onB
   // product's audience size and whether the buy is metro-targeted.
   function requestsFor(pkg) {
     const product = findProduct(pkg.product_id);
-    const geoTargeted = (pkg.targeting_overlay?.geo_metros || []).length > 0;
+    const ov = pkg.targeting_overlay || {};
+    const geoTargeted = (ov.geo_dma || ov.geo_metros || []).length > 0;
     return Math.round(product.daily_avail_impressions * (geoTargeted ? AUCTION.geoShare : 1));
   }
 

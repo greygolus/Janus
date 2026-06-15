@@ -1,22 +1,27 @@
 // ───────────────────────────────────────────────────────────────────────────
-// MERIDIAN SALES AGENT — the seller side of the demo.
+// SPECTRUM REACH SALES AGENT — the seller side of the demo.
 //
-// An AdCP (Ad Context Protocol) sales agent fronting Meridian Media Group.
-// Speaks MCP-flavored JSON-RPC over HTTP POST at /mcp:
+// An AdCP (Ad Context Protocol) sales agent fronting Spectrum Reach (the
+// advertising sales business of Charter Communications — ILLUSTRATIVE
+// SIMULATION; not real inventory, rates, or data).
 //
+// Discovery file (served from the publisher domain, no auth):
+//   GET /.well-known/adagents.json   authorized agents + properties
+//
+// MCP-flavored JSON-RPC over HTTP POST at /mcp:
 //   initialize            MCP handshake
-//   tools/list            advertise the AdCP media-buy tasks this agent offers
-//   tools/call            run a task: get_products, list_creative_formats,
+//   tools/list            advertise the AdCP tasks this agent offers
+//   tools/call            run a task: sync_accounts, get_products (brief +
+//                         refine), get_signals, list_creative_formats,
 //                         create_media_buy, sync_creatives,
 //                         update_media_buy, get_media_buy_delivery
 //   tasks/get             A2A-style polling for long-running task status
 //
-// Long-running work (insertion-order approval for guaranteed inventory)
-// returns `status: "submitted"` and completes later via webhook push to the
-// buyer, exactly as the AdCP task lifecycle prescribes.
+// Guaranteed inventory returns `status: "submitted"` and completes later via
+// webhook push — the AdCP async task lifecycle.
 //
-// Internal systems the agent orchestrates: product catalog, ad server
-// (avails/reservation/delivery), creative review, and the order desk.
+// Internal systems orchestrated: account directory, product catalog, audience
+// (first-party signals), ad server, creative review, and the order desk.
 // ───────────────────────────────────────────────────────────────────────────
 
 import { createApp, sendJson, readJson } from '../lib/http.js';
@@ -24,10 +29,14 @@ import { createBus } from '../lib/bus.js';
 import { id, nowIso } from '../lib/ids.js';
 import { ADCP_VERSION, BUYER_AUTH_TOKEN, WEBHOOK_SECRET, SIM, URLS } from '../lib/config.js';
 import { PRODUCTS, FORMATS, findProduct, findFormat, matchProducts, toWireProduct, PUBLISHER } from './catalog.js';
+import { matchSignals, findSignal, SIGNAL_PROVIDER } from './audiences.js';
+import { buildAdagents } from './adagents.js';
 import { createAdServer } from './adserver.js';
 import { reviewCreative } from './creativeReview.js';
 
-// Accounts this sales agent has provisioned (token → principal).
+// Principals this sales agent recognizes (bearer token → principal). The
+// account RELATIONSHIP (brand, agency, billing) is established/confirmed by
+// sync_accounts; the token is the credential that carries it.
 const ACCOUNTS = {
   [BUYER_AUTH_TOKEN]: {
     account_id: 'acct_voltaic_cycles',
@@ -44,6 +53,7 @@ export async function startSeller({ port }) {
     contextId: null,
     tasks: new Map(), // task_id → { status, result, message, created_at }
     creatives: new Map(), // creative_id → { creative, review, action }
+    accounts: new Map(), // account_id → { brand, operator, billing } from sync_accounts
     deskTimers: new Set(),
     authAnnounced: false,
   };
@@ -70,23 +80,52 @@ export async function startSeller({ port }) {
   // ────────────────────────────────────────────────── AdCP task handlers ──
 
   const tools = {
-    get_products(args, account) {
-      thought(
-        'discovery',
-        'Interpreting buyer brief',
-        `Sales agent parses the natural-language brief against ${PRODUCTS.length} catalog products, applying structured filters (channels, budget).`,
-      );
-      const { matches, diagnostics } = matchProducts({ brief: args.brief, filters: args.filters || {} });
+    // Account onboarding (AdCP accounts protocol). Declares the brand, the
+    // operating agency, and the billing relationship in one call — replacing
+    // portal forms and weeks of sales-rep back-and-forth.
+    sync_accounts(args, account) {
+      const record = {
+        account_id: account.account_id,
+        brand: args.brand || args.account?.brand || null,
+        operator: args.operator || null,
+        billing: args.billing || null,
+        status: 'active',
+        authorized_protocols: ['media-buy', 'signals'],
+        synced_at: nowIso(),
+      };
+      state.accounts.set(account.account_id, record);
       bus.emit({
         lane: 'seller',
-        phase: 'discovery',
+        phase: 'onboarding',
         kind: 'state',
-        title: 'Catalog queried',
-        note: `${matches.length} of ${PRODUCTS.length} products matched the brief and filters; ${diagnostics.length} excluded by filters.`,
+        title: 'Account directory: relationship established',
+        note: `sync_accounts linked brand '${record.brand?.name || record.brand?.domain || '—'}' under operator '${record.operator?.name || '—'}'. Account ${record.account_id} is active for media-buy + signals.`,
+        data: { panel: 'accounts', data: record },
+      });
+      return env('completed', record, { message: `Account ${record.account_id} active — onboarding complete in one call.` });
+    },
+
+    get_products(args, account) {
+      const isRefine = args.buying_mode === 'refine' || (args.refine && args.refine.length);
+      thought(
+        'inventory',
+        isRefine ? 'Refining proposal set' : 'Interpreting buyer brief',
+        isRefine
+          ? `Buyer layered ${args.refine.length} constraint(s) on the prior result set — narrowing without a fresh RFP.`
+          : `Sales agent parses the natural-language brief against ${PRODUCTS.length} catalog products, applying structured filters (channels, budget).`,
+      );
+      const { matches, diagnostics } = matchProducts({ brief: args.brief, filters: args.filters || {}, refine: args.refine || [] });
+      bus.emit({
+        lane: 'seller',
+        phase: 'inventory',
+        kind: 'state',
+        title: isRefine ? 'Catalog re-queried (refine)' : 'Catalog queried',
+        note: `${matches.length} of ${PRODUCTS.length} products matched${isRefine ? ' after refine' : ''}; ${diagnostics.length} excluded by filters.`,
         data: {
           panel: 'catalog',
           data: {
             publisher: PUBLISHER.name,
+            refine: isRefine ? args.refine : null,
             products: PRODUCTS.map((p) => ({
               product_id: p.product_id,
               name: p.name,
@@ -107,14 +146,32 @@ export async function startSeller({ port }) {
         {
           products: matches.map((m) => toWireProduct(m.product, m.relevance)),
           filter_diagnostics: diagnostics,
+          ...(isRefine ? { refinement_applied: args.refine.map((r) => ({ instruction: typeof r === 'string' ? r : r.instruction, status: 'applied' })) } : {}),
         },
-        { message: `Returning ${matches.length} products relevant to the brief for ${account.advertiser}.` },
+        { message: `Returning ${matches.length} products${isRefine ? ' after applying refinements' : ` relevant to the brief for ${account.advertiser}`}.` },
       );
+    },
+
+    // Audience discovery (AdCP signals protocol). The buyer describes the
+    // audience in plain language; the sales agent returns matching first-party
+    // Spectrum segments with a CPM uplift and household coverage.
+    get_signals(args) {
+      const metroCount = args.deliver_to?.geo_metros?.length || args.geo_metros?.length || 0;
+      const signals = matchSignals(args.signal_spec || '', metroCount);
+      bus.emit({
+        lane: 'seller',
+        phase: 'signals',
+        kind: 'state',
+        title: 'Audience platform: segments returned',
+        note: `Matched ${signals.length} first-party Spectrum segments to "${(args.signal_spec || '').slice(0, 60)}…".`,
+        data: { panel: 'signals', data: { provider: SIGNAL_PROVIDER.name, signal_spec: args.signal_spec, signals } },
+      });
+      return env('completed', { signals, data_provider: SIGNAL_PROVIDER.domain }, { message: `${signals.length} first-party audience segments available for this spec.` });
     },
 
     list_creative_formats() {
       thought('creatives', 'Serving format specs', 'Buyer asked for the creative format specs its assets must satisfy.');
-      return env('completed', { formats: FORMATS }, { message: `${FORMATS.length} formats available across CTV, display, and audio.` });
+      return env('completed', { formats: FORMATS }, { message: `${FORMATS.length} formats: CTV/streaming video, broadcast-ready linear, and companion display.` });
     },
 
     create_media_buy(args, account) {
@@ -431,9 +488,11 @@ export async function startSeller({ port }) {
   // ───────────────────────────────────────────── MCP / JSON-RPC plumbing ──
 
   const TOOL_DEFS = [
-    { name: 'get_products', description: 'Discover relevant inventory from a natural-language brief plus structured filters.' },
-    { name: 'list_creative_formats', description: 'List creative format specs this publisher accepts.' },
-    { name: 'create_media_buy', description: 'Submit an insertion order (packages, budgets, flight). Guaranteed inventory returns status=submitted and completes via webhook after sales approval.' },
+    { name: 'sync_accounts', description: 'Onboard/confirm the account relationship (brand, operating agency, billing) in one call. AdCP accounts protocol.' },
+    { name: 'get_products', description: 'Discover inventory from a natural-language brief plus filters. Supports buying_mode "brief" and "refine" (layer constraints without a fresh RFP).' },
+    { name: 'get_signals', description: 'Discover first-party Spectrum audience segments from a natural-language audience spec. AdCP signals protocol.' },
+    { name: 'list_creative_formats', description: 'List creative format specs this publisher accepts (CTV video, linear spot, companion display).' },
+    { name: 'create_media_buy', description: 'Submit an insertion order (packages, budgets, flight, DMA/daypart/signal targeting). Guaranteed inventory returns status=submitted and completes via webhook after sales approval.' },
     { name: 'sync_creatives', description: 'Upload creatives, run policy review, and assign approved creatives to packages.' },
     { name: 'update_media_buy', description: 'Mid-flight changes: bid, budget, pacing, pause/resume per package.' },
     { name: 'get_media_buy_delivery', description: 'Delivery metrics: impressions, spend, pacing, per-package and daily breakdowns.' },
@@ -459,6 +518,23 @@ export async function startSeller({ port }) {
 
   const app = createApp({ name: 'seller' });
 
+  // AdCP discovery file — the "robots.txt for advertising". Public, no auth:
+  // a buyer fetches this from the publisher domain to learn which sales agents
+  // are authorized and what properties exist, before connecting to /mcp.
+  const serveAdagents = async (req, res) => {
+    bus.emit({
+      lane: 'seller',
+      phase: 'discovery',
+      kind: 'state',
+      title: 'adagents.json served',
+      note: 'Buyer fetched /.well-known/adagents.json from the publisher domain — discovering authorized agents and properties.',
+      data: { panel: 'adagents', data: buildAdagents() },
+    });
+    sendJson(res, 200, buildAdagents());
+  };
+  app.route('GET', '/.well-known/adagents.json', serveAdagents);
+  app.route('GET', '/adagents.json', serveAdagents);
+
   app.route('POST', '/mcp', async (req, res) => {
     const rpcBody = await readJson(req);
     const { id: rpcId, method, params } = rpcBody;
@@ -468,8 +544,8 @@ export async function startSeller({ port }) {
     if (method === 'initialize') {
       return reply({
         protocolVersion: '2025-06-18',
-        serverInfo: { name: 'meridian-sales-agent', version: '1.0.0', publisher: PUBLISHER.name },
-        capabilities: { tools: {} },
+        serverInfo: { name: 'spectrum-reach-sales-agent', version: '1.0.0', publisher: PUBLISHER.name },
+        capabilities: { tools: {}, protocols: ['media-buy', 'signals', 'accounts'] },
       });
     }
     if (method === 'tools/list') return reply({ tools: TOOL_DEFS });
@@ -500,13 +576,14 @@ export async function startSeller({ port }) {
     state.deskTimers.clear();
     state.tasks.clear();
     state.creatives.clear();
+    state.accounts.clear();
     state.contextId = null;
     state.authAnnounced = false;
     adserver.reset();
     sendJson(res, 200, { ok: true });
   });
 
-  app.route('GET', '/healthz', async (req, res) => sendJson(res, 200, { ok: true, agent: 'meridian-sales-agent' }));
+  app.route('GET', '/healthz', async (req, res) => sendJson(res, 200, { ok: true, agent: 'spectrum-reach-sales-agent' }));
 
   const server = await app.listen(port);
   return { server, adserver };

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Janus · AdCP Buyer ⇄ Seller</title>
+<title>Janus · AdCP Buyer ⇄ Spectrum Reach</title>
 <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
     <span class="logo">◑</span>
     <div>
       <h1>JANUS</h1>
-      <p>AdCP programmatic · buyer agent ⇄ seller agent</p>
+      <p>AdCP programmatic · buyer agent ⇄ Spectrum Reach sales agent</p>
     </div>
   </div>
   <div id="phase-strip"></div>
@@ -47,12 +47,14 @@
       <div id="brief-out"></div>
     </div></div>
     <div class="panel" id="panel-plan"><h3>Planner → media plan</h3><div class="body"><em>—</em></div></div>
-    <div class="panel" id="panel-eval"><h3>3 · Product evaluator</h3><div class="body"><em>—</em></div></div>
-    <div class="panel" id="panel-buy"><h3>4 · Buy manager</h3><div class="body"><em>—</em></div></div>
-    <div class="panel" id="panel-creatives"><h3>6 · Creative library</h3><div class="body"><em>—</em></div></div>
-    <div class="panel" id="panel-monitor"><h3>7 · Delivery monitor</h3><div class="body"><em>—</em></div></div>
-    <div class="panel" id="panel-optimizer"><h3>8 · Optimizer</h3><div class="body"><em>—</em></div></div>
-    <div class="panel" id="panel-wrap"><h3>9 · Campaign report</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-discovery"><h3>2 · Seller discovery (adagents.json)</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-signals-buyer"><h3>5 · Audience signals</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-eval"><h3>6 · Product evaluator</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-buy"><h3>7 · Buy manager</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-creatives"><h3>9 · Creative library</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-monitor"><h3>10 · Delivery monitor</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-optimizer"><h3>11 · Optimizer</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-wrap"><h3>12 · Campaign report</h3><div class="body"><em>—</em></div></div>
   </section>
 
   <section class="column" id="col-wire">
@@ -60,59 +62,65 @@
       <h2>⇄ The wire — AdCP over MCP (JSON-RPC)</h2>
       <span class="sub">every message between the two agents, in order</span>
     </div>
-    <div id="wire-feed"><p class="wire-empty">Protocol traffic will appear here.<br/>Buyer → seller calls, seller → buyer responses &amp; webhooks.</p></div>
+    <div id="wire-feed"><p class="wire-empty">Protocol traffic will appear here.<br/>adagents.json discovery, then buyer → seller calls, responses &amp; webhooks.</p></div>
   </section>
 
   <section class="column" id="col-seller">
     <div class="col-head seller-head">
-      <h2>🏛 Meridian Sales Agent</h2>
-      <span class="sub">acts for Meridian Media Group (publisher) · :4001</span>
+      <h2>📡 Spectrum Reach Sales Agent</h2>
+      <span class="sub">acts for Spectrum Reach (publisher) · :4001 · <em>illustrative simulation</em></span>
     </div>
     <div class="panel" id="panel-seller-log"><h3>Agent reasoning</h3><div class="body log-body"><em>idle — waiting for a buyer</em></div></div>
+    <div class="panel" id="panel-adagents"><h3>2 · adagents.json (authorized agents)</h3><div class="body"><em>—</em></div></div>
     <div class="panel" id="panel-auth"><h3>Gateway · principal auth</h3><div class="body"><em>—</em></div></div>
-    <div class="panel" id="panel-catalog"><h3>2 · Product catalog</h3><div class="body"><em>—</em></div></div>
-    <div class="panel" id="panel-orderdesk"><h3>5 · Order desk (human-in-the-loop)</h3><div class="body"><em>—</em></div></div>
-    <div class="panel" id="panel-review"><h3>6 · Creative review</h3><div class="body"><em>—</em></div></div>
-    <div class="panel" id="panel-adserver"><h3>7 · Ad server</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-accounts"><h3>3 · Account onboarding</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-catalog"><h3>4 · Inventory catalog</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-signals"><h3>5 · Audience platform (first-party)</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-orderdesk"><h3>8 · Order desk (human-in-the-loop)</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-review"><h3>9 · Creative review</h3><div class="body"><em>—</em></div></div>
+    <div class="panel" id="panel-adserver"><h3>10 · Ad server</h3><div class="body"><em>—</em></div></div>
     <div class="panel" id="panel-reporting"><h3>Reporting</h3><div class="body"><em>—</em></div></div>
   </section>
 </main>
 
 <footer id="explain-bar">
-  <span class="tag">●</span><span id="explain-text">Press <b>Run scenario</b> to watch two agents transact a $25k campaign over AdCP — or enable <b>Step mode</b> first to walk through every message yourself.</span>
+  <span class="tag">●</span><span id="explain-text">Press <b>Run scenario</b> to watch a buyer agent transact a $25k local CTV campaign with the <b>Spectrum Reach</b> sales agent over AdCP — or enable <b>Step mode</b> first to walk through every message yourself.</span>
 </footer>
 
 <dialog id="how-dialog">
   <article>
     <h2>How this demo works</h2>
-    <p><b>AdCP (Ad Context Protocol)</b> is the open standard that lets AI agents buy and sell advertising. A <b>buyer agent</b> (working for an advertiser) talks to a <b>seller agent</b> (working for a publisher) using a small set of well-defined tasks carried over MCP or A2A.</p>
+    <p><b>AdCP (Ad Context Protocol)</b> is the open standard that lets AI agents buy and sell advertising. A <b>buyer agent</b> (working for an advertiser) transacts with a <b>sales agent</b> (here, an illustrative <b>Spectrum Reach</b> agent selling local/regional CTV, multiscreen, and programmatic linear) using a set of well-defined tasks carried over MCP or A2A.</p>
     <div class="arch">
       <div class="arch-box buyer-tint">
         <h4>Buyer · Janus (:4002)</h4>
-        <ul><li>Planner — brief → media plan</li><li>Evaluator — scores products</li><li>Buy manager — IO lifecycle</li><li>Creative library</li><li>Delivery monitor + optimizer</li><li>Webhook receiver <code>/webhooks/adcp</code></li></ul>
+        <ul><li>Brief parser (Gemma / rules)</li><li>Planner + evaluator</li><li>Buy manager — IO lifecycle</li><li>Creative library</li><li>Delivery monitor + optimizer</li><li>Webhook receiver <code>/webhooks/adcp</code></li></ul>
       </div>
       <div class="arch-box wire-tint">
         <h4>AdCP tasks on the wire</h4>
-        <ul class="mono"><li>get_products</li><li>list_creative_formats</li><li>create_media_buy</li><li>tasks/get + webhook</li><li>sync_creatives</li><li>get_media_buy_delivery</li><li>update_media_buy</li></ul>
+        <ul class="mono"><li>adagents.json</li><li>sync_accounts</li><li>get_products (brief + refine)</li><li>get_signals</li><li>create_media_buy</li><li>tasks/get + webhook</li><li>sync_creatives</li><li>get_media_buy_delivery</li><li>update_media_buy</li></ul>
       </div>
       <div class="arch-box seller-tint">
-        <h4>Seller · Meridian (:4001)</h4>
-        <ul><li>Gateway — token → principal</li><li>Catalog — interprets the brief</li><li>Order desk — human approval</li><li>Creative review — policy gate</li><li>Ad server — avails, reservation, delivery</li><li>Reporting</li></ul>
+        <h4>Seller · Spectrum Reach (:4001)</h4>
+        <ul><li>adagents.json — authorized agents</li><li>Accounts — onboarding</li><li>Catalog — CTV / multiscreen / linear</li><li>Audience — first-party signals</li><li>Order desk — human approval</li><li>Creative review · Ad server · Reporting</li></ul>
       </div>
     </div>
-    <h3>The 9 phases you'll see</h3>
+    <h3>The 12 phases you'll see</h3>
     <ol class="phase-list">
-      <li><b>Brief</b> — advertiser gives the buyer agent a goal in plain English; the agent parses budget, flight length, cities, channels, splits, CPM caps, and impression goals out of the text.</li>
-      <li><b>Discovery</b> — <code>get_products</code>: the brief travels as natural language; the seller interprets it against its own inventory.</li>
-      <li><b>Evaluation</b> — buyer scores each product (channel fit, price vs target, delivery type) and allocates budget.</li>
-      <li><b>Order</b> — <code>create_media_buy</code>: two packages (guaranteed CTV + auction display) in one insertion order.</li>
-      <li><b>Approval</b> — guaranteed inventory ⇒ <code>status: submitted</code>. The seller's order desk (a human, simulated) approves; the buyer learns via <b>webhook</b>, with <code>tasks/get</code> polling as fallback.</li>
-      <li><b>Creatives</b> — <code>sync_creatives</code>: one banner is <b>rejected</b> for an unsubstantiated claim; the buyer agent reads the policy feedback, swaps a compliant variant, re-syncs, and the buy goes <b>active</b>.</li>
-      <li><b>Delivery</b> — the seller's ad server serves 1 flight-day per second; the buyer polls <code>get_media_buy_delivery</code>.</li>
-      <li><b>Optimization</b> — if a low opening bid underpaces, the buyer raises it toward the seller's price guidance (p50/p75) + asap pacing via <code>update_media_buy</code>, escalating if needed.</li>
+      <li><b>Brief</b> — advertiser gives a goal in plain English; the agent parses budget, flight length, DMAs, channels, splits, CPM caps, goals out of the text.</li>
+      <li><b>Discovery</b> — the buyer reads <code>/.well-known/adagents.json</code> from the publisher's domain (the "robots.txt for advertising") to confirm which sales agent is <b>authorized</b>, then connects over MCP.</li>
+      <li><b>Onboarding</b> — one <code>sync_accounts</code> call declares the brand, operating agency, and billing — replacing portals and weeks of forms.</li>
+      <li><b>Inventory discovery</b> — <code>get_products</code> in brief mode (natural language; the seller interprets it), then a <code>refine</code> pass that narrows without a fresh RFP.</li>
+      <li><b>Audience signals</b> — <code>get_signals</code>: describe the audience in plain language; Spectrum returns first-party household segments with CPM uplift and coverage.</li>
+      <li><b>Evaluation</b> — buyer scores each product (channel fit, price vs target, delivery type, signals) and solves a capacity-aware allocation.</li>
+      <li><b>Order</b> — <code>create_media_buy</code>: packages with DMA + daypart + audience-signal targeting in one insertion order.</li>
+      <li><b>Approval</b> — guaranteed inventory ⇒ <code>status: submitted</code>. The order desk (a human, simulated) approves; the buyer learns via <b>webhook</b>, with <code>tasks/get</code> polling as fallback.</li>
+      <li><b>Creatives</b> — <code>sync_creatives</code>: one unit is <b>rejected</b> for an unsubstantiated claim; the agent reads the feedback, swaps a compliant variant, re-syncs, and the buy goes <b>active</b>.</li>
+      <li><b>Delivery</b> — the ad server serves 1 flight-day per second; the buyer polls <code>get_media_buy_delivery</code>.</li>
+      <li><b>Optimization</b> — if a low opening bid underpaces, the buyer raises it toward price guidance + asap pacing via <code>update_media_buy</code>.</li>
       <li><b>Wrap-up</b> — final, invoiceable numbers vs the plan's KPI.</li>
     </ol>
-    <p class="dim">Faithful to the AdCP v3 task shapes (envelope statuses <code>completed / submitted / working / failed</code>, product &amp; delivery schemas) with a simplified transport: MCP-flavored JSON-RPC over plain HTTP. Simulation, not real media.</p>
+    <p class="dim"><b>Spectrum Reach is represented for illustration only</b> — the inventory, rates, audience segments, and delivery here are a simulation of its publicly-described model, not real data or an official integration. Faithful to AdCP v3 task shapes (adagents.json, accounts, signals, media-buy; envelope statuses <code>completed / submitted / working / failed</code>) over a simplified transport: MCP-flavored JSON-RPC on plain HTTP.</p>
     <form method="dialog"><button class="primary">Close</button></form>
   </article>
 </dialog>

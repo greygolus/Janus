@@ -13,7 +13,7 @@ export const CREATIVE_LIBRARY = [
   {
     creative_id: 'cr_ecoride_ctv_30',
     name: "EcoRide One — 'City Mornings' :30",
-    format_id: 'video_30s_hosted',
+    format_id: 'ctv_video_30',
     copy_text: 'Skip traffic. Skip the gym guilt. EcoRide One — your commute, electrified.',
     assets: {
       video: {

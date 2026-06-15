@@ -61,7 +61,23 @@ if (done) ok(`scenario completed with ${events.length} events`);
 const wireTasks = events.filter((e) => e.kind === 'wire.request').map((e) => e.taskName);
 const responses = events.filter((e) => e.kind === 'wire.response');
 const expectTask = (t) => (wireTasks.includes(t) ? ok(`wire saw ${t}`) : fail(`missing wire task ${t}`));
-['initialize', 'tools/list', 'get_products', 'list_creative_formats', 'create_media_buy', 'tasks/get', 'sync_creatives', 'get_media_buy_delivery', 'update_media_buy'].forEach(expectTask);
+['initialize', 'tools/list', 'sync_accounts', 'get_products', 'get_signals', 'list_creative_formats', 'create_media_buy', 'tasks/get', 'sync_creatives', 'get_media_buy_delivery', 'update_media_buy'].forEach(expectTask);
+
+// full handshake: discovery file + onboarding + refine + signals
+wireTasks.some((t) => t.includes('adagents'))
+  ? ok('buyer fetched /.well-known/adagents.json (discovery)')
+  : fail('no adagents.json discovery fetch');
+const phaseKeys = events.filter((e) => e.kind === 'phase').map((e) => e.phase);
+['discovery', 'onboarding', 'inventory', 'signals'].every((p) => phaseKeys.includes(p))
+  ? ok('phases present: discovery → onboarding → inventory → signals')
+  : fail(`missing handshake phases (saw: ${phaseKeys.join(', ')})`);
+events.filter((e) => e.kind === 'wire.request' && e.taskName === 'get_products').length >= 2
+  ? ok('get_products called in brief + refine modes')
+  : fail('expected a refine pass (≥2 get_products calls)');
+const sig = responses.find((e) => e.taskName === 'get_signals');
+(sig?.data?.signals || []).length > 0
+  ? ok(`get_signals returned ${sig.data.signals.length} first-party audience segments`)
+  : fail('get_signals returned no segments');
 
 const created = responses.find((e) => e.taskName === 'create_media_buy');
 created?.data?.status === 'submitted'
@@ -95,7 +111,7 @@ else {
     spentPct > 95 ? ok(`delivered ${s.delivered_impressions.toLocaleString()} imps, spent ${spentPct.toFixed(1)}% of budget, blended eCPM $${s.blended_ecpm}`) : fail(`only ${spentPct.toFixed(1)}% of budget spent`);
     parseInt(s.goal_attainment) >= 100 ? ok(`goal attainment ${s.goal_attainment}`) : fail(`goal attainment only ${s.goal_attainment}`);
   }
-  const display = fd.by_package?.find((p) => p.product_id === 'prod_display_ros');
+  const display = fd.by_package?.find((p) => p.product_id === 'sr_display_companion');
   display && display.pacing_index >= 0.9 ? ok(`display recovered after optimization (final pacing ${display.pacing_index})`) : fail(`display pacing ended at ${display?.pacing_index}`);
 }
 

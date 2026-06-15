@@ -5,7 +5,8 @@
 'use strict';
 
 const PHASES = [
-  ['brief', 'Brief'], ['discovery', 'Discovery'], ['evaluation', 'Evaluation'],
+  ['brief', 'Brief'], ['discovery', 'Discovery'], ['onboarding', 'Onboarding'],
+  ['inventory', 'Inventory'], ['signals', 'Audience'], ['evaluation', 'Evaluation'],
   ['order', 'Order'], ['approval', 'Approval'], ['creatives', 'Creatives'],
   ['delivery', 'Delivery'], ['optimization', 'Optimization'], ['wrapup', 'Wrap-up'],
 ];
@@ -34,7 +35,7 @@ function freshState() {
   return {
     phasesSeen: [], currentPhase: null,
     buyerLog: [], sellerLog: [],
-    panels: { brief: null, plan: null, eval: null, buy: null, creatives: null, monitor: null, optimizer: null, wrap: null, auth: null, catalog: null, orderdesk: null, reporting: null, adserver: null },
+    panels: { brief: null, plan: null, discovery: null, signals_buyer: null, eval: null, buy: null, creatives: null, monitor: null, optimizer: null, wrap: null, adagents: null, auth: null, accounts: null, catalog: null, signals: null, orderdesk: null, reporting: null, adserver: null },
     review: {}, // creative_id → review state
     wire: [], wireByRef: new Map(),
     lastNote: 'Waiting…', lastEvent: null,
@@ -180,9 +181,28 @@ function renderPanels(S) {
     </div>
     ${kv([
       ...(P.wrap.packages || []).map((p) => [p.role, `${num(p.impressions)} imps · eCPM ${money(p.ecpm)} · ${esc(p.detail)}`]),
+      ['Audience', esc(P.wrap.audience)],
       ['Optimization', esc(P.wrap.optimization)],
       ['Unplaced', P.wrap.unplaced_budget > 0 ? `<span style="color:var(--warn)">${money(P.wrap.unplaced_budget)} (beyond seller capacity — flagged up front)</span>` : undefined],
     ])}` : '<em>—</em>';
+
+  // Buyer · seller discovery (adagents.json)
+  $('#panel-discovery .body').innerHTML = P.discovery ? kv([
+    ['Publisher', esc(P.discovery.publisher)],
+    ['Authorized agent', `<code>${esc(P.discovery.agent_url)}</code>`],
+    ['Authorized for', esc(P.discovery.authorized_for)],
+    ['Protocols', (P.discovery.protocols || []).map((x) => badge(x)).join(' ')],
+    ['Properties', (P.discovery.properties || []).map((p) => `${esc(p.name)} <span style="color:var(--dim)">(${esc(p.property_type)})</span>`).join('<br/>')],
+  ]) : '<em>—</em>';
+
+  // Buyer · chosen audience signals
+  $('#panel-signals-buyer .body').innerHTML = P.signals_buyer ? `
+    <div style="color:var(--dim);font-size:11px;margin-bottom:4px">Provider: ${esc(P.signals_buyer.provider)}</div>
+    ${(P.signals_buyer.all || []).map((s) => `
+      <div style="margin-bottom:5px;${s.chosen ? '' : 'opacity:0.5'}">
+        <b style="font-size:12px">${esc(s.name)}</b> ${s.chosen ? badge('selected') : badge('available')}<br/>
+        <span style="color:var(--dim);font-size:10.5px">+$${esc(s.uplift)} CPM · ${num(Math.round((s.households || 0) / 1e6 * 10) / 10)}M households</span>
+      </div>`).join('')}` : '<em>—</em>';
 
   $('#panel-auth .body').innerHTML = P.auth ? kv([
     ['Principal', esc(P.auth.agent)], ['On behalf of', esc(P.auth.advertiser)],
@@ -190,11 +210,39 @@ function renderPanels(S) {
     ['Context', `<code>${esc(P.auth.context_id)}</code>`],
   ]) : '<em>—</em>';
 
+  // Seller · adagents.json
+  $('#panel-adagents .body').innerHTML = P.adagents ? kv([
+    ['Publisher', esc(P.adagents.publisher?.name)],
+    ['Authorized agents', (P.adagents.authorized_agents || []).map((a) => `<code style="font-size:10px">${esc(a.url)}</code> ${(a.protocols || []).map(badge).join(' ')}`).join('<br/>')],
+    ['Properties', (P.adagents.properties || []).map((p) => `${esc(p.name)} <span style="color:var(--dim)">(${esc(p.property_type)})</span>`).join('<br/>')],
+    ['Updated', P.adagents.last_updated ? esc(P.adagents.last_updated.slice(0, 10)) : undefined],
+  ]) : '<em>—</em>';
+
+  // Seller · account onboarding
+  $('#panel-accounts .body').innerHTML = P.accounts ? kv([
+    ['Account', `<code>${esc(P.accounts.account_id)}</code>`], ['Status', badge(P.accounts.status)],
+    ['Brand', esc(P.accounts.brand?.name || P.accounts.brand?.domain)],
+    ['Operator', esc(P.accounts.operator?.name)],
+    ['Billing', P.accounts.billing ? `${esc(P.accounts.billing.terms)} · ${esc(P.accounts.billing.currency)}` : undefined],
+    ['Protocols', (P.accounts.authorized_protocols || []).map(badge).join(' ')],
+  ]) : '<em>—</em>';
+
+  // Seller · audience platform (first-party signals)
+  $('#panel-signals .body').innerHTML = P.signals ? `
+    <div style="color:var(--dim);font-size:11px;margin-bottom:4px">${esc(P.signals.provider)} · spec: “${esc((P.signals.signal_spec || '').slice(0, 50))}…”</div>
+    ${(P.signals.signals || []).map((s) => `
+      <div style="margin-bottom:6px">
+        <b style="font-size:12px">${esc(s.name)}</b><br/>
+        <span style="color:var(--dim);font-size:10.5px">${esc(s.relevance)} · +$${esc(s.pricing_options?.[0]?.price)} CPM · ${num(s.coverage_forecast?.households)} HH</span>
+      </div>`).join('') || '<em>no segment matched</em>'}` : '<em>—</em>';
+
   $('#panel-catalog .body').innerHTML = P.catalog ? P.catalog.products.map((p) => `
     <div style="margin-bottom:6px;${p.matched ? '' : 'opacity:0.45'}">
       <b style="font-size:12px">${esc(p.name)}</b> ${p.matched ? badge('matched') : badge('filtered')}<br/>
       <span style="color:var(--dim);font-size:11px">${esc(p.channel)} · ${esc(p.delivery_type)} · ${esc(p.price)}</span>
-    </div>`).join('') + (P.catalog.diagnostics?.length ? `<div style="color:var(--dim);font-size:10.5px;margin-top:4px">${P.catalog.diagnostics.map(esc).join('<br/>')}</div>` : '') : '<em>—</em>';
+    </div>`).join('')
+    + (P.catalog.refine?.length ? `<div style="color:var(--wire);font-size:10.5px;margin-top:4px">↻ refine applied: ${esc(P.catalog.refine.map((r) => (typeof r === 'string' ? r : r.instruction)).join('; ')).slice(0, 160)}</div>` : '')
+    + (P.catalog.diagnostics?.length ? `<div style="color:var(--dim);font-size:10.5px;margin-top:4px">${P.catalog.diagnostics.map(esc).join('<br/>')}</div>` : '') : '<em>—</em>';
 
   $('#panel-orderdesk .body').innerHTML = P.orderdesk ? (P.orderdesk.stage === 'avails'
     ? `<b style="font-size:12px">Avails check</b><table><tr><th>Product</th><th>Requested</th><th>Available</th></tr>${P.orderdesk.avails.map((a) => `
@@ -273,7 +321,7 @@ function highlightActive(S) {
   document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
   const evt = S.lastEvent;
   if (!evt) return;
-  const map = { brief: 'panel-brief', plan: 'panel-plan', eval: 'panel-eval', buy: 'panel-buy', creatives: 'panel-creatives', monitor: 'panel-monitor', optimizer: 'panel-optimizer', wrap: 'panel-wrap', auth: 'panel-auth', catalog: 'panel-catalog', orderdesk: 'panel-orderdesk', review: 'panel-review', adserver: 'panel-adserver', reporting: 'panel-reporting' };
+  const map = { brief: 'panel-brief', plan: 'panel-plan', discovery: 'panel-discovery', signals_buyer: 'panel-signals-buyer', eval: 'panel-eval', buy: 'panel-buy', creatives: 'panel-creatives', monitor: 'panel-monitor', optimizer: 'panel-optimizer', wrap: 'panel-wrap', adagents: 'panel-adagents', auth: 'panel-auth', accounts: 'panel-accounts', catalog: 'panel-catalog', signals: 'panel-signals', orderdesk: 'panel-orderdesk', review: 'panel-review', adserver: 'panel-adserver', reporting: 'panel-reporting' };
   let target = null;
   if (evt.kind === 'state') target = map[evt.data?.panel];
   else if (evt.kind === 'thought') target = evt.lane === 'buyer' ? 'panel-buyer-log' : 'panel-seller-log';
